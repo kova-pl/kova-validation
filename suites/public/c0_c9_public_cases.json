@@ -1,0 +1,162 @@
+[
+  {
+    "case_id": "VLD-C1-PUB-POS-01",
+    "contract_id": "C1",
+    "topic_id": "T4",
+    "visibility": "public",
+    "paired_public_case_id": null,
+    "required_capabilities": [
+      "cap.vom_readonly_bind"
+    ],
+    "expected_phase": "sema",
+    "expected_outcome": "Pass",
+    "expected_diag_code": null,
+    "required_diag_tier": "NONE",
+    "source_kova": "fn render_card(p: Player) -> i64 { let card = bind[PlayerCard](hp: p.hp); return card.hp }",
+    "held_out_secret_markers": []
+  },
+  {
+    "case_id": "VLD-C1-PUB-NEG-E0930",
+    "contract_id": "C1",
+    "topic_id": "T4",
+    "visibility": "public",
+    "paired_public_case_id": null,
+    "required_capabilities": [
+      "cap.vom_readonly_bind"
+    ],
+    "expected_phase": "sema",
+    "expected_outcome": "CompileReject",
+    "expected_diag_code": "E0930",
+    "required_diag_tier": "D3_VERIFIED_MINIMAL_REPAIR_HINT",
+    "source_kova": "fn bad_mut(p: Player) { let data = bind[PlayerData](position: p.position); data.position = Origin }",
+    "held_out_secret_markers": []
+  },
+  {
+    "case_id": "VLD-C2-PUB-NEG-E0941",
+    "contract_id": "C2",
+    "topic_id": "T5",
+    "visibility": "public",
+    "paired_public_case_id": null,
+    "required_capabilities": [
+      "cap.mem_modalities_64"
+    ],
+    "expected_phase": "sema",
+    "expected_outcome": "CompileReject",
+    "expected_diag_code": "E0941",
+    "required_diag_tier": "D3_VERIFIED_MINIMAL_REPAIR_HINT",
+    "source_kova": "@shared_frozen_block fn bad_thaw(buf: SharedBuffer) { let s = buf.mut_slice(0, 16) }",
+    "held_out_secret_markers": []
+  },
+  {
+    "case_id": "VLD-C3-PUB-NEG-E0946",
+    "contract_id": "C3",
+    "topic_id": "T7",
+    "visibility": "public",
+    "paired_public_case_id": null,
+    "required_capabilities": [
+      "cap.verified_layout_simd"
+    ],
+    "expected_phase": "sema",
+    "expected_outcome": "CompileReject",
+    "expected_diag_code": "E0946",
+    "required_diag_tier": "D3_VERIFIED_MINIMAL_REPAIR_HINT",
+    "source_kova": "fn bad_frame(raw: Bytes) { unsafe_cast_pod_without_validity_witness(raw) }",
+    "held_out_secret_markers": []
+  },
+  {
+    "case_id": "VLD-C4-PUB-NEG-E0943",
+    "contract_id": "C4",
+    "topic_id": "T5",
+    "visibility": "public",
+    "paired_public_case_id": null,
+    "required_capabilities": [
+      "cap.entity_store_lease"
+    ],
+    "expected_phase": "sema",
+    "expected_outcome": "CompileReject",
+    "expected_diag_code": "E0943",
+    "required_diag_tier": "D3_VERIFIED_MINIMAL_REPAIR_HINT",
+    "source_kova": "fn bad_lease(store: mut EntityStore, id: DocId) { store.modify(id, |doc| { escaped_ref = doc }) }",
+    "held_out_secret_markers": []
+  },
+  {
+    "case_id": "VLD-C5-PUB-NEG-E0950",
+    "contract_id": "C5",
+    "topic_id": "T6",
+    "visibility": "public",
+    "paired_public_case_id": null,
+    "required_capabilities": [
+      "cap.disjoint_partition_taskscope"
+    ],
+    "expected_phase": "sema",
+    "expected_outcome": "CompileReject",
+    "expected_diag_code": "E0950",
+    "required_diag_tier": "D3_VERIFIED_MINIMAL_REPAIR_HINT",
+    "source_kova": "fn bad_par(buf: mut Slice[i64]) { partition_overlap_mut(buf, 0, 8, 4, 12) }",
+    "held_out_secret_markers": []
+  },
+  {
+    "case_id": "VLD-C6-PUB-NEG-E0961",
+    "contract_id": "C6",
+    "topic_id": "T3",
+    "visibility": "public",
+    "paired_public_case_id": null,
+    "required_capabilities": [
+      "cap.mvs_cost_bmeta"
+    ],
+    "expected_phase": "hir_facts",
+    "expected_outcome": "CompileReject",
+    "expected_diag_code": "E0961",
+    "required_diag_tier": "D3_VERIFIED_MINIMAL_REPAIR_HINT",
+    "source_kova": "@no_alloc fn hot_step(x: i64) { heap_vec_push_unbounded(x) }",
+    "held_out_secret_markers": []
+  },
+  {
+    "case_id": "VLD-C7-PUB-NEG-E0975",
+    "contract_id": "C7",
+    "topic_id": "T1",
+    "visibility": "public",
+    "paired_public_case_id": null,
+    "required_capabilities": [
+      "cap.t1_syntax_s01_s08"
+    ],
+    "expected_phase": "hir_facts",
+    "expected_outcome": "CompileReject",
+    "expected_diag_code": "E0975",
+    "required_diag_tier": "D3_VERIFIED_MINIMAL_REPAIR_HINT",
+    "source_kova": "fn bad_crit() { lock_guard_held_across_may_suspend() }",
+    "held_out_secret_markers": []
+  },
+  {
+    "case_id": "VLD-C8-PUB-NEG-E0981",
+    "contract_id": "C8",
+    "topic_id": "T4",
+    "visibility": "public",
+    "paired_public_case_id": null,
+    "required_capabilities": [
+      "cap.zerocopy_async_ffi_capsule"
+    ],
+    "expected_phase": "hir_facts",
+    "expected_outcome": "CompileReject",
+    "expected_diag_code": "E0981",
+    "required_diag_tier": "D3_VERIFIED_MINIMAL_REPAIR_HINT",
+    "source_kova": "fn bad_dma() { submit_async_io_ephemeral_bind() }",
+    "held_out_secret_markers": []
+  },
+  {
+    "case_id": "VLD-C9-PUB-NEG-E0988",
+    "contract_id": "C9",
+    "topic_id": "T8",
+    "visibility": "public",
+    "paired_public_case_id": null,
+    "required_capabilities": [
+      "cap.contract_purity_e0988"
+    ],
+    "expected_phase": "sema",
+    "expected_outcome": "CompileReject",
+    "expected_diag_code": "E0988",
+    "required_diag_tier": "D3_VERIFIED_MINIMAL_REPAIR_HINT",
+    "source_kova": "@ensures(impure_network_call(result) == 200) fn settle(x: i64) -> i64 { return x }",
+    "held_out_secret_markers": []
+  }
+]

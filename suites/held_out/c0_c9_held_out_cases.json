@@ -1,0 +1,75 @@
+[
+  {
+    "case_id": "VLD-C1-HELD-NEG-E0930",
+    "contract_id": "C1",
+    "topic_id": "T4",
+    "visibility": "held_out",
+    "paired_public_case_id": "VLD-C1-PUB-NEG-E0930",
+    "required_capabilities": [
+      "cap.vom_readonly_bind"
+    ],
+    "expected_phase": "sema",
+    "expected_outcome": "CompileReject",
+    "expected_diag_code": "E0930",
+    "required_diag_tier": "D3_VERIFIED_MINIMAL_REPAIR_HINT",
+    "source_kova": "fn held_ledger_mut(acct: Account_HO_991) { let snap = bind[LedgerSnap](bal: acct.bal); snap.bal = 0 }",
+    "held_out_secret_markers": [
+      "Account_HO_991",
+      "held_ledger_mut"
+    ]
+  },
+  {
+    "case_id": "VLD-C5-HELD-NEG-E0950",
+    "contract_id": "C5",
+    "topic_id": "T6",
+    "visibility": "held_out",
+    "paired_public_case_id": "VLD-C5-PUB-NEG-E0950",
+    "required_capabilities": [
+      "cap.disjoint_partition_taskscope"
+    ],
+    "expected_phase": "sema",
+    "expected_outcome": "CompileReject",
+    "expected_diag_code": "E0950",
+    "required_diag_tier": "D3_VERIFIED_MINIMAL_REPAIR_HINT",
+    "source_kova": "fn held_goosedb_chunk_HO_774(col: mut Slice[i64]) { partition_overlap_mut(col, 16, 48, 32, 64) }",
+    "held_out_secret_markers": [
+      "held_goosedb_chunk_HO_774"
+    ]
+  },
+  {
+    "case_id": "VLD-C8-HELD-NEG-E0981",
+    "contract_id": "C8",
+    "topic_id": "T4",
+    "visibility": "held_out",
+    "paired_public_case_id": "VLD-C8-PUB-NEG-E0981",
+    "required_capabilities": [
+      "cap.zerocopy_async_ffi_capsule"
+    ],
+    "expected_phase": "hir_facts",
+    "expected_outcome": "CompileReject",
+    "expected_diag_code": "E0981",
+    "required_diag_tier": "D3_VERIFIED_MINIMAL_REPAIR_HINT",
+    "source_kova": "fn held_uring_ring_HO_552() { submit_async_io_ephemeral_bind() }",
+    "held_out_secret_markers": [
+      "held_uring_ring_HO_552"
+    ]
+  },
+  {
+    "case_id": "VLD-C9-HELD-POS-01",
+    "contract_id": "C9",
+    "topic_id": "T8",
+    "visibility": "held_out",
+    "paired_public_case_id": "VLD-C9-PUB-NEG-E0988",
+    "required_capabilities": [
+      "cap.contract_purity_e0988"
+    ],
+    "expected_phase": "sema",
+    "expected_outcome": "Pass",
+    "expected_diag_code": null,
+    "required_diag_tier": "NONE",
+    "source_kova": "fn held_pure_post_HO_318(x: i64) -> i64 { return x + 1 }",
+    "held_out_secret_markers": [
+      "held_pure_post_HO_318"
+    ]
+  }
+]

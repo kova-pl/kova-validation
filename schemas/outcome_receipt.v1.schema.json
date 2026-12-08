@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kova-pl.dev/schemas/vld/outcome_receipt.v1.schema.json",
+  "title": "KovaValidationOutcomeReceiptV1",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "case_id",
+    "observed_outcome",
+    "verdict_matched",
+    "toolchain_lock_sha256",
+    "cache_namespace"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "kova.vld.outcome.v1"
+    },
+    "case_id": {
+      "type": "string"
+    },
+    "observed_outcome": {
+      "type": "string",
+      "enum": [
+        "Pass",
+        "CompileReject",
+        "RuntimeTrap",
+        "Unsupported",
+        "Inconclusive",
+        "TamperDetected"
+      ]
+    },
+    "observed_diag_code": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "observed_diag_tier": {
+      "type": "string"
+    },
+    "verdict_matched": {
+      "type": "boolean"
+    },
+    "rejection_reason": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "toolchain_lock_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "cache_namespace": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": false
+}
