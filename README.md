@@ -21,6 +21,10 @@ Independent black-box semantic conformance, differential fuzzing, held-out anti-
   - `unicode_text` (`VLD-S06`): 4-oracle UCD 16.0.0 UAX #15 canonical & stream-safe NFC, UAX #29 extended grapheme cluster (including GB9c Indic Conjuncts), and RFC 3629 UTF-8 suite.
   - `math_ieee754` (`VLD-S07`): 4-oracle IEEE 754-2019 raw `u64` bit-pattern, `totalOrder`, exact fixed-scale `Decimal`, and checked `i64` saturation/GCD suite.
   - `crypto_wycheproof` (`VLD-S08`): OpenSSL-independent clean-room + OpenSSL cross-checked FIPS 180-4 SHA-256, BLAKE3, RFC 4231 HMAC, RFC 5869 HKDF, RFC 8439 ChaCha20-Poly1305, RFC 8032 Ed25519, JWS HS256, and Project Wycheproof negative-vector suite.
+  - `regex_linear` (`VLD-S09`): 4-oracle linear-time Thompson NFA regex matching, UTF-8 byte-span capture, and catastrophic-backtracking (ReDoS) immunity suite.
+  - `url_path` (`VLD-S10`): 4-oracle pure RFC 3986 URL profile (anti-over-normalization) and OS-isolated POSIX / Windows lexical path suite.
+  - `time_semver` (`VLD-S11`): 4-oracle RFC 3339 civil time, pinned RFC 8536 TZif v2 DST gap/fold, and SemVer 2.0.0 precedence & interval range suite.
+  - `csv_toml_yaml` (`VLD-S12`): 4-oracle RFC 4180 CSV (with spreadsheet formula-injection sanitization), TOML v1.0.0, and safe non-executing YAML 1.2 Core Schema (tag-forbidden, alias-bounded) suite.
 
 ## CLI Quick Reference
 

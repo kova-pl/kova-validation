@@ -1,0 +1,164 @@
+[
+  {
+    "case_id": "csv-rfc4180-quoted-commas-newlines-and-escaped-quotes",
+    "expected": "ok",
+    "request": {
+      "op": "csv_table",
+      "input": "id,title,notes\r\n1,\"Kova \"\"Core\"\"\",\"line1\nline2\"\r\n2,stdlib,\"a,b,c\"\r\n",
+      "max_limit": 1024
+    }
+  },
+  {
+    "case_id": "csv-reject-ragged-row-column-mismatch",
+    "expected": "reject",
+    "request": {
+      "op": "csv_table",
+      "input": "a,b,c\n1,2\n",
+      "max_limit": 1024
+    }
+  },
+  {
+    "case_id": "csv-reject-unclosed-quote",
+    "expected": "reject",
+    "request": {
+      "op": "csv_table",
+      "input": "a,b\n\"unterminated,2\n",
+      "max_limit": 1024
+    }
+  },
+  {
+    "case_id": "csv-reject-max-fields-per-record-exceeded",
+    "expected": "reject",
+    "request": {
+      "op": "csv_table",
+      "input": "c1,c2,c3,c4,c5\n1,2,3,4,5\n",
+      "max_limit": 4
+    }
+  },
+  {
+    "case_id": "csv-safe-spreadsheet-formula-injection-sanitization",
+    "expected": "ok",
+    "request": {
+      "op": "csv_safe_escape",
+      "input": "=CMD|' /C calc'!A0",
+      "max_limit": 1024
+    }
+  },
+  {
+    "case_id": "toml-v1-nested-tables-aot-dotted-keys-and-hex-ints",
+    "expected": "ok",
+    "request": {
+      "op": "toml_parse",
+      "input": "title = \"Kova Validation\"\nflags = [true, false]\nmask = 0xdead_beef\n\n[server]\nhost.ip = \"127.0.0.1\"\nport = 8080\n\n[[workers]]\nname = \"alpha\"\nslots = 4\n\n[[workers]]\nname = \"beta\"\nslots = 8\n",
+      "max_limit": 64
+    }
+  },
+  {
+    "case_id": "toml-v1-inline-table-and-literal-strings",
+    "expected": "ok",
+    "request": {
+      "op": "toml_parse",
+      "input": "win_path = 'C:\\Users\\kova\\bin'\nendpoint = { host = \"localhost\", tls = true, retries = 3 }\n",
+      "max_limit": 64
+    }
+  },
+  {
+    "case_id": "toml-reject-duplicate-key",
+    "expected": "reject",
+    "request": {
+      "op": "toml_parse",
+      "input": "port = 80\nport = 443\n",
+      "max_limit": 64
+    }
+  },
+  {
+    "case_id": "toml-reject-reopening-sealed-inline-table",
+    "expected": "reject",
+    "request": {
+      "op": "toml_parse",
+      "input": "cfg = { a = 1 }\n[cfg]\nb = 2\n",
+      "max_limit": 64
+    }
+  },
+  {
+    "case_id": "toml-reject-leading-zero-integer",
+    "expected": "reject",
+    "request": {
+      "op": "toml_parse",
+      "input": "bad = 007\n",
+      "max_limit": 64
+    }
+  },
+  {
+    "case_id": "toml-reject-depth-limit-exceeded",
+    "expected": "reject",
+    "request": {
+      "op": "toml_parse",
+      "input": "x = [[[[[[[[1]]]]]]]]\n",
+      "max_limit": 4
+    }
+  },
+  {
+    "case_id": "yaml-12-core-schema-types-and-yaml11-no-on-strings",
+    "expected": "ok",
+    "request": {
+      "op": "yaml_parse_safe",
+      "input": "service: kova-vld\nenabled: true\ncount: 42\nempty_val: null\ncountry_no: no\nfeature_on: on\ntags:\n  - fuzz\n  - diff\n",
+      "max_limit": 8
+    }
+  },
+  {
+    "case_id": "yaml-12-bounded-anchor-alias-and-flow-collections",
+    "expected": "ok",
+    "request": {
+      "op": "yaml_parse_safe",
+      "input": "defaults: &def\n  timeout: 30\n  retries: 2\nprod:\n  <<: *def\n  retries: 5\nmeta: {env: prod, ports: [80, 443]}\n",
+      "max_limit": 8
+    }
+  },
+  {
+    "case_id": "yaml-reject-external-tag-execution-python-object",
+    "expected": "reject",
+    "request": {
+      "op": "yaml_parse_safe",
+      "input": "exploit: !!python/object/apply:os.system [\"id\"]\n",
+      "max_limit": 8
+    }
+  },
+  {
+    "case_id": "yaml-reject-custom-local-tag",
+    "expected": "reject",
+    "request": {
+      "op": "yaml_parse_safe",
+      "input": "cmd: !exec \"rm -rf /\"\n",
+      "max_limit": 8
+    }
+  },
+  {
+    "case_id": "yaml-reject-alias-expansion-amplification-bomb",
+    "expected": "reject",
+    "request": {
+      "op": "yaml_parse_safe",
+      "input": "a: &a [1, 2]\nb: &b [*a, *a, *a]\nc: [*b, *b, *b]\n",
+      "max_limit": 4
+    }
+  },
+  {
+    "case_id": "yaml-reject-duplicate-mapping-key",
+    "expected": "reject",
+    "request": {
+      "op": "yaml_parse_safe",
+      "input": "host: alpha\nhost: beta\n",
+      "max_limit": 8
+    }
+  },
+  {
+    "case_id": "yaml-reject-tab-indentation",
+    "expected": "reject",
+    "request": {
+      "op": "yaml_parse_safe",
+      "input": "server:\n\tport: 8080\n",
+      "max_limit": 8
+    }
+  }
+]

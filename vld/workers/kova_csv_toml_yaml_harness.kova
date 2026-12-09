@@ -1,0 +1,148 @@
+//! Black-box Kova std.csv, x.toml & x.yaml differential & security-bound harness (VLD-S12 / KOV-1104).
+//! CLI args: <root_dir> <op> <max_limit> <in_file> <out_file> <err_file>
+
+package main
+
+import std.collections.{Vec}
+import std.csv.{CsvReadOptions, CsvRecord, CsvWriteOptions, csv_escape_field, csv_parse_table}
+import std.fs.{OsFs}
+import std.os.{args, exit}
+import x.toml.{TomlLimits, toml_parse_with_limits}
+import x.yaml.{YamlParseOptions, yaml_parse_with_options}
+
+fn write_err(fs: OsFs, err_file: String, msg: String) -> void {
+    fs.write_all(err_file, msg) catch { return }
+}
+
+fn get_arg(argv: Vec[String], idx: i64) -> String {
+    return match argv.get(idx) {
+        Some(s) => s,
+        None => "",
+    }
+}
+
+fn parse_pos_i64(s: String) -> i64 {
+    let mut acc: i64 = 0
+    let mut i = 0
+    while i < s.len {
+        let b = builtin.to[i64](s[i])
+        if b < 48 || b > 57 { return 64 }
+        acc = acc * 10 + (b - 48)
+        i += 1
+    }
+    return if acc > 0 { acc } else { 64 }
+}
+
+fn json_escape_str(s: String) -> String {
+    let hex = "0123456789abcdef"
+    let mut out = "\""
+    let mut i = 0
+    while i < s.len {
+        let b = builtin.to[i64](s[i])
+        if b == 34 { out = out + "\\\"" }
+        else if b == 92 { out = out + "\\\\" }
+        else if b == 10 { out = out + "\\n" }
+        else if b == 13 { out = out + "\\r" }
+        else if b == 9 { out = out + "\\t" }
+        else if b < 32 {
+            out = out + "\\u00" + hex[b / 16..b / 16 + 1] + hex[b % 16..b % 16 + 1]
+        } else {
+            out = out + s[i..i + 1]
+        }
+        i += 1
+    }
+    return out + "\""
+}
+
+fn record_to_json_array(rec: CsvRecord) -> String {
+    let mut out = "["
+    let mut i = 0
+    while i < rec.len() {
+        if i > 0 { out = out + "," }
+        let v = rec.get(i) ?? ""
+        out = out + json_escape_str(v)
+        i += 1
+    }
+    return out + "]"
+}
+
+fn main() -> void {
+    let argv = args()
+    if argv.len() < 7 { exit(2); return }
+    let root = get_arg(argv, 1)
+    let op = get_arg(argv, 2)
+    let max_lim = parse_pos_i64(get_arg(argv, 3))
+    let in_file = get_arg(argv, 4)
+    let out_file = get_arg(argv, 5)
+    let err_file = get_arg(argv, 6)
+
+    let fs = OsFs.open(root) catch { exit(3); return }
+    let inp = fs.read_to_string(in_file, 262144) catch { write_err(fs, err_file, "io"); exit(1); return }
+
+    if op == "csv_table" {
+        let opts = CsvReadOptions { max_fields_per_record: max_lim }
+        let tbl = csv_parse_table(inp, opts) catch e {
+            write_err(fs, err_file, e.kind_name())
+            exit(1); return
+        }
+        let hdr_json = match tbl.header_row() {
+            Some(h) => record_to_json_array(h),
+            None => "[]",
+        }
+        let mut rows_json = "["
+        let mut r = 0
+        while r < tbl.row_count() {
+            if r > 0 { rows_json = rows_json + "," }
+            match tbl.row_at(r) {
+                Some(row) => { rows_json = rows_json + record_to_json_array(row) },
+                None => { rows_json = rows_json + "[]" },
+            }
+            r += 1
+        }
+        rows_json = rows_json + "]"
+        let res = "{\"headers\":" + hdr_json + ",\"rows\":" + rows_json + "}"
+        fs.write_all(out_file, res) catch { exit(1); return }
+        exit(0); return
+    }
+
+    if op == "csv_safe_escape" {
+        let escaped = csv_escape_field(inp, CsvWriteOptions.safe_spreadsheet())
+        let res = json_escape_str(escaped)
+        fs.write_all(out_file, res) catch { exit(1); return }
+        exit(0); return
+    }
+
+    if op == "toml_parse" {
+        let lim = TomlLimits { max_bytes: 262144, max_depth: max_lim }
+        let doc = toml_parse_with_limits(inp, lim) catch e {
+            write_err(fs, err_file, e.kind_name())
+            exit(1); return
+        }
+        fs.write_all(out_file, doc.to_json()) catch { exit(1); return }
+        exit(0); return
+    }
+
+    if op == "yaml_parse_safe" {
+        let opts = YamlParseOptions {
+            max_input_bytes: 262144,
+            max_depth: 16,
+            max_anchors: 16,
+            max_alias_expansions: max_lim,
+            max_expanded_bytes: 16384,
+            allow_merge_keys: true,
+        }
+        let doc = yaml_parse_with_options(inp, opts) catch e {
+            write_err(fs, err_file, e.reason)
+            exit(1); return
+        }
+        let j = doc.to_json() catch e {
+            write_err(fs, err_file, e.reason)
+            exit(1); return
+        }
+        fs.write_all(out_file, j) catch { exit(1); return }
+        exit(0); return
+    }
+
+    write_err(fs, err_file, "unknown_op")
+    exit(1)
+}
