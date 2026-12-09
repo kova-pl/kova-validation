@@ -1,0 +1,80 @@
+{
+  "schema_version": "kova.vld.corpus.v1",
+  "suite": "json_pilot",
+  "provenance": "Curated RFC 8259 & JSONTestSuite-inspired conformance vectors",
+  "license": "Apache-2.0 OR MIT",
+  "cases": [
+    {
+      "case_id": "rfc8259-valid-object-nested",
+      "validity": "valid",
+      "input_hex": "7b2261223a5b312c322c747275652c66616c73652c6e756c6c5d2c2262223a7b226b223a2276227d7d",
+      "note": "{\"a\":[1,2,true,false,null],\"b\":{\"k\":\"v\"}}"
+    },
+    {
+      "case_id": "rfc8259-valid-surrogate-pair",
+      "validity": "valid",
+      "input_hex": "225c75443833445c754445303022",
+      "note": "\"\\uD83D\\uDE00\" (valid UTF-16 surrogate pair)"
+    },
+    {
+      "case_id": "rfc8259-valid-big-integer",
+      "validity": "edge",
+      "input_hex": "7b226936345f6d6178223a393232333337323033363835343737353830377d",
+      "note": "{\"i64_max\":9223372036854775807}"
+    },
+    {
+      "case_id": "rfc8259-valid-negative-zero",
+      "validity": "edge",
+      "input_hex": "2d30",
+      "note": "-0"
+    },
+    {
+      "case_id": "rfc8259-edge-duplicate-keys",
+      "validity": "edge",
+      "input_hex": "7b2261223a312c2261223a327d",
+      "note": "{\"a\":1,\"a\":2} (duplicate key must be flagged, not silently dropped)"
+    },
+    {
+      "case_id": "rfc8259-invalid-trailing-comma",
+      "validity": "invalid",
+      "input_hex": "5b312c322c5d",
+      "note": "[1,2,]"
+    },
+    {
+      "case_id": "rfc8259-invalid-leading-zero",
+      "validity": "invalid",
+      "input_hex": "3031",
+      "note": "01"
+    },
+    {
+      "case_id": "rfc8259-invalid-nan-literal",
+      "validity": "invalid",
+      "input_hex": "4e614e",
+      "note": "NaN"
+    },
+    {
+      "case_id": "rfc8259-invalid-lone-high-surrogate",
+      "validity": "invalid",
+      "input_hex": "225c754438303022",
+      "note": "\"\\uD800\""
+    },
+    {
+      "case_id": "rfc8259-invalid-unescaped-control",
+      "validity": "invalid",
+      "input_hex": "2261006222",
+      "note": "\"a\\x00b\""
+    },
+    {
+      "case_id": "rfc8259-invalid-bad-utf8",
+      "validity": "invalid",
+      "input_hex": "fffe",
+      "note": "invalid UTF-8 bytes"
+    },
+    {
+      "case_id": "rfc8259-invalid-truncated-object",
+      "validity": "invalid",
+      "input_hex": "7b226b223a",
+      "note": "{\"k\":"
+    }
+  ]
+}

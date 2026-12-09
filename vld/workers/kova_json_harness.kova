@@ -1,0 +1,62 @@
+//! Black-box Kova std.json differential target harness (VLD-S02 / KOV-1088).
+//! Validates raw bytes, minifies, pretty-prints, and verifies bidirectional roundtrip equivalence.
+
+package main
+
+import std.fs.{OsFs}
+import std.json.{json_minify, json_pretty}
+import std.os.{args, exit}
+
+fn write_out(fs: OsFs, out_file: String, msg: String) -> void {
+    fs.write_all(out_file, msg) catch { return }
+}
+
+fn main() -> void {
+    let argv = args()
+    if argv.len() < 4 {
+        exit(2)
+    }
+    let root = match argv.get(1) { Some(s) => s, None => "" }
+    let in_file = match argv.get(2) { Some(s) => s, None => "" }
+    let out_file = match argv.get(3) { Some(s) => s, None => "" }
+    let fs = OsFs.open(root) catch { exit(3); return }
+    let raw_bytes = fs.read_bytes(in_file, 1048576) catch {
+        write_out(fs, out_file, "ERR:io_read")
+        exit(1)
+        return
+    }
+    let expected_len = raw_bytes.len()
+    raw_bytes.destroy()
+    let text = fs.read_to_string(in_file, 1048576) catch {
+        write_out(fs, out_file, "ERR:invalid_utf8")
+        exit(1)
+        return
+    }
+    if text.len != expected_len {
+        write_out(fs, out_file, "ERR:embedded_nul")
+        exit(1)
+        return
+    }
+    let compact = json_minify(text) catch {
+        write_out(fs, out_file, "ERR:syntax_error")
+        exit(1)
+        return
+    }
+    let pretty = json_pretty(compact, 2) catch {
+        write_out(fs, out_file, "ERR:pretty_failed")
+        exit(1)
+        return
+    }
+    let rt = json_minify(pretty) catch {
+        write_out(fs, out_file, "ERR:roundtrip_minify_failed")
+        exit(1)
+        return
+    }
+    if rt != compact {
+        write_out(fs, out_file, "ERR:roundtrip_mismatch")
+        exit(1)
+        return
+    }
+    write_out(fs, out_file, compact)
+    exit(0)
+}
