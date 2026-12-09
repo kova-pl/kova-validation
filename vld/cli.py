@@ -109,6 +109,7 @@ from vld.toolchain_probe import (
     resolve_build_descriptor,
 )
 from vld.pilot_eval import evaluate_three_pilots
+from vld.kovasmith.model import audit_kovasmith_model_and_matrix
 from vld.target_matrix import load_and_audit_target_matrix
 from vld.typed_case import TypedCase
 from vld.worker import IsolatedWorkerClient
@@ -784,6 +785,16 @@ def cmd_audit_ecosystem(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_audit_kovasmith(args: argparse.Namespace) -> int:
+    try:
+        summary = audit_kovasmith_model_and_matrix(REPO_ROOT)
+    except Exception as exc:
+        print(json.dumps({"status": "error", "error": str(exc)}, indent=2, ensure_ascii=False))
+        return 1
+    print(json.dumps(summary, indent=2, ensure_ascii=False))
+    return 0
+
+
 def cmd_evaluate_pilots(args: argparse.Namespace) -> int:
     kova_bin = Path(args.toolchain) if args.toolchain else None
     desc, _ = resolve_build_descriptor(channel="nightly", kova_binary=kova_bin, repo_root=REPO_ROOT, require_binary=False)
@@ -864,6 +875,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_eco.add_argument("--manifest", default=str(REPO_ROOT / "manifests" / "ecosystem_suite_registry.v1.json"))
     p_eco.add_argument("--sdk-version", default=DEFAULT_PINNED_SDK_VERSION)
     p_eco.set_defaults(func=cmd_audit_ecosystem)
+
+    p_ks = sub.add_parser(
+        "audit-kovasmith",
+        help="Audit VLD-C01 KovaSmith Program Model v1, support matrix, legality checker, and reference defect self-tests",
+    )
+    p_ks.set_defaults(func=cmd_audit_kovasmith)
 
     p_ev = sub.add_parser("evaluate-pilots", help="Run VLD-S17 three-pilot baseline, mutation score & replay evaluation")
     p_ev.add_argument("--seed", type=int, default=42)

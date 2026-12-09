@@ -1,0 +1,214 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kova-pl.github.io/kova-validation/schemas/kovasmith_program_model.v1.schema.json",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "program_id",
+    "profile",
+    "fuel_budget",
+    "entry_fn",
+    "expected_contract",
+    "functions"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "kova.vld.kovasmith_program.v1"
+    },
+    "program_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "profile": {
+      "enum": [
+        "v1_deterministic_scalar",
+        "v1_negative_single_rule",
+        "unsupported_feature_probe"
+      ]
+    },
+    "seed": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "fuel_budget": {
+      "type": "object",
+      "required": [
+        "max_loop_steps",
+        "max_call_depth",
+        "max_eval_ops"
+      ],
+      "properties": {
+        "max_loop_steps": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000
+        },
+        "max_call_depth": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64
+        },
+        "max_eval_ops": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        }
+      },
+      "additionalProperties": false
+    },
+    "entry_fn": {
+      "type": "string",
+      "minLength": 1
+    },
+    "unsupported_features": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "resources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "payload_type"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "payload_type": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "expected_contract": {
+      "type": "object",
+      "required": [
+        "outcome",
+        "return_type"
+      ],
+      "properties": {
+        "outcome": {
+          "enum": [
+            "Pass",
+            "CompileReject",
+            "RuntimeTrap",
+            "Unsupported",
+            "Inconclusive"
+          ]
+        },
+        "return_type": {
+          "type": "string",
+          "minLength": 1
+        },
+        "expected_trap": {
+          "enum": [
+            "arithmetic_overflow",
+            "division_by_zero",
+            "signed_division_overflow",
+            "shift_out_of_bounds",
+            "narrow_out_of_range",
+            "fuel_exhausted"
+          ]
+        },
+        "expected_diag_category": {
+          "enum": [
+            "type_mismatch",
+            "immutability_violation",
+            "undefined_symbol",
+            "move_ownership_violation",
+            "effect_purity_violation",
+            "no_suspend_violation",
+            "generic_or_visibility_violation",
+            "syntax_violation"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "functions": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "params",
+          "return_type",
+          "effects",
+          "body"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "params": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "name",
+                "type"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "type": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "is_move": {
+                  "type": "boolean"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "return_type": {
+            "type": "string",
+            "minLength": 1
+          },
+          "effects": {
+            "type": "object",
+            "required": [
+              "pure",
+              "no_alloc",
+              "no_suspend"
+            ],
+            "properties": {
+              "pure": {
+                "type": "boolean"
+              },
+              "no_alloc": {
+                "type": "boolean"
+              },
+              "no_suspend": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false
+          },
+          "body": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object"
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

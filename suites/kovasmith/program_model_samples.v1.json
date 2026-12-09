@@ -1,0 +1,460 @@
+{
+  "schema_version": "kova.vld.kovasmith_samples.v1",
+  "programs": [
+    {
+      "expected_legality": "legal",
+      "program": {
+        "schema_version": "kova.vld.kovasmith_program.v1",
+        "program_id": "ks-sample-legal-scalar-loop-and-unique",
+        "profile": "v1_deterministic_scalar",
+        "fuel_budget": {
+          "max_loop_steps": 64,
+          "max_call_depth": 8,
+          "max_eval_ops": 4096
+        },
+        "entry_fn": "ks_entry",
+        "resources": [
+          {
+            "name": "LinearTicket",
+            "payload_type": "i32"
+          }
+        ],
+        "expected_contract": {
+          "outcome": "Pass",
+          "return_type": "i64"
+        },
+        "functions": [
+          {
+            "name": "redeem_ticket",
+            "params": [
+              {
+                "name": "tok",
+                "type": "LinearTicket",
+                "is_move": true
+              }
+            ],
+            "return_type": "i64",
+            "effects": {
+              "pure": true,
+              "no_alloc": true,
+              "no_suspend": true
+            },
+            "body": [
+              {
+                "stmt": "let",
+                "name": "raw",
+                "type": "i32",
+                "mutable": false,
+                "init": {
+                  "kind": "consume_unique",
+                  "resource": "LinearTicket",
+                  "type": "i32",
+                  "target": {
+                    "kind": "move_var",
+                    "name": "tok",
+                    "type": "LinearTicket"
+                  }
+                }
+              },
+              {
+                "stmt": "return",
+                "value": {
+                  "kind": "cast",
+                  "mode": "widen_lossless",
+                  "type": "i64",
+                  "operand": {
+                    "kind": "var",
+                    "name": "raw",
+                    "type": "i32"
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "name": "ks_entry",
+            "params": [],
+            "return_type": "i64",
+            "effects": {
+              "pure": true,
+              "no_alloc": true,
+              "no_suspend": true
+            },
+            "body": [
+              {
+                "stmt": "let",
+                "name": "acc",
+                "type": "i64",
+                "mutable": true,
+                "init": {
+                  "kind": "const",
+                  "type": "i64",
+                  "value": 0
+                }
+              },
+              {
+                "stmt": "let",
+                "name": "i",
+                "type": "i64",
+                "mutable": true,
+                "init": {
+                  "kind": "const",
+                  "type": "i64",
+                  "value": 1
+                }
+              },
+              {
+                "stmt": "bounded_while",
+                "max_iters": 16,
+                "cond": {
+                  "kind": "binary",
+                  "op": "<=",
+                  "type": "bool",
+                  "lhs": {
+                    "kind": "var",
+                    "name": "i",
+                    "type": "i64"
+                  },
+                  "rhs": {
+                    "kind": "const",
+                    "type": "i64",
+                    "value": 5
+                  }
+                },
+                "body": [
+                  {
+                    "stmt": "assign",
+                    "name": "acc",
+                    "value": {
+                      "kind": "binary",
+                      "op": "+",
+                      "type": "i64",
+                      "lhs": {
+                        "kind": "var",
+                        "name": "acc",
+                        "type": "i64"
+                      },
+                      "rhs": {
+                        "kind": "var",
+                        "name": "i",
+                        "type": "i64"
+                      }
+                    }
+                  },
+                  {
+                    "stmt": "assign",
+                    "name": "i",
+                    "value": {
+                      "kind": "binary",
+                      "op": "+",
+                      "type": "i64",
+                      "lhs": {
+                        "kind": "var",
+                        "name": "i",
+                        "type": "i64"
+                      },
+                      "rhs": {
+                        "kind": "const",
+                        "type": "i64",
+                        "value": 1
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "stmt": "let",
+                "name": "t",
+                "type": "LinearTicket",
+                "mutable": false,
+                "init": {
+                  "kind": "acquire_unique",
+                  "resource": "LinearTicket",
+                  "type": "LinearTicket",
+                  "payload": {
+                    "kind": "const",
+                    "type": "i32",
+                    "value": 27
+                  }
+                }
+              },
+              {
+                "stmt": "return",
+                "value": {
+                  "kind": "binary",
+                  "op": "+",
+                  "type": "i64",
+                  "lhs": {
+                    "kind": "var",
+                    "name": "acc",
+                    "type": "i64"
+                  },
+                  "rhs": {
+                    "kind": "call",
+                    "callee": "redeem_ticket",
+                    "type": "i64",
+                    "args": [
+                      {
+                        "kind": "move_var",
+                        "name": "t",
+                        "type": "LinearTicket"
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "expected_legality": "illegal",
+      "expected_rule_id": "non_lossless_cast",
+      "program": {
+        "schema_version": "kova.vld.kovasmith_program.v1",
+        "program_id": "ks-sample-illegal-non-lossless-widen",
+        "profile": "v1_negative_single_rule",
+        "fuel_budget": {
+          "max_loop_steps": 16,
+          "max_call_depth": 4,
+          "max_eval_ops": 512
+        },
+        "entry_fn": "ks_entry",
+        "expected_contract": {
+          "outcome": "CompileReject",
+          "return_type": "u32",
+          "expected_diag_category": "type_mismatch"
+        },
+        "functions": [
+          {
+            "name": "ks_entry",
+            "params": [],
+            "return_type": "u32",
+            "effects": {
+              "pure": true,
+              "no_alloc": true,
+              "no_suspend": true
+            },
+            "body": [
+              {
+                "stmt": "return",
+                "value": {
+                  "kind": "cast",
+                  "mode": "widen_lossless",
+                  "type": "u32",
+                  "operand": {
+                    "kind": "const",
+                    "type": "i64",
+                    "value": 42
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "expected_legality": "illegal",
+      "expected_rule_id": "use_after_move",
+      "program": {
+        "schema_version": "kova.vld.kovasmith_program.v1",
+        "program_id": "ks-sample-illegal-unique-double-move",
+        "profile": "v1_negative_single_rule",
+        "fuel_budget": {
+          "max_loop_steps": 16,
+          "max_call_depth": 4,
+          "max_eval_ops": 512
+        },
+        "entry_fn": "ks_entry",
+        "resources": [
+          {
+            "name": "LinearTicket",
+            "payload_type": "i64"
+          }
+        ],
+        "expected_contract": {
+          "outcome": "CompileReject",
+          "return_type": "i64",
+          "expected_diag_category": "move_ownership_violation"
+        },
+        "functions": [
+          {
+            "name": "ks_entry",
+            "params": [],
+            "return_type": "i64",
+            "effects": {
+              "pure": true,
+              "no_alloc": true,
+              "no_suspend": true
+            },
+            "body": [
+              {
+                "stmt": "let",
+                "name": "t",
+                "type": "LinearTicket",
+                "mutable": false,
+                "init": {
+                  "kind": "acquire_unique",
+                  "resource": "LinearTicket",
+                  "type": "LinearTicket",
+                  "payload": {
+                    "kind": "const",
+                    "type": "i64",
+                    "value": 10
+                  }
+                }
+              },
+              {
+                "stmt": "let",
+                "name": "a",
+                "type": "i64",
+                "mutable": false,
+                "init": {
+                  "kind": "consume_unique",
+                  "resource": "LinearTicket",
+                  "type": "i64",
+                  "target": {
+                    "kind": "move_var",
+                    "name": "t",
+                    "type": "LinearTicket"
+                  }
+                }
+              },
+              {
+                "stmt": "return",
+                "value": {
+                  "kind": "binary",
+                  "op": "+",
+                  "type": "i64",
+                  "lhs": {
+                    "kind": "var",
+                    "name": "a",
+                    "type": "i64"
+                  },
+                  "rhs": {
+                    "kind": "consume_unique",
+                    "resource": "LinearTicket",
+                    "type": "i64",
+                    "target": {
+                      "kind": "move_var",
+                      "name": "t",
+                      "type": "LinearTicket"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "expected_legality": "illegal",
+      "expected_rule_id": "effect_purity_violation",
+      "program": {
+        "schema_version": "kova.vld.kovasmith_program.v1",
+        "program_id": "ks-sample-illegal-pure-calls-impure",
+        "profile": "v1_negative_single_rule",
+        "fuel_budget": {
+          "max_loop_steps": 16,
+          "max_call_depth": 4,
+          "max_eval_ops": 512
+        },
+        "entry_fn": "ks_entry",
+        "expected_contract": {
+          "outcome": "CompileReject",
+          "return_type": "i64",
+          "expected_diag_category": "effect_purity_violation"
+        },
+        "functions": [
+          {
+            "name": "impure_helper",
+            "params": [],
+            "return_type": "i64",
+            "effects": {
+              "pure": false,
+              "no_alloc": true,
+              "no_suspend": true
+            },
+            "body": [
+              {
+                "stmt": "return",
+                "value": {
+                  "kind": "const",
+                  "type": "i64",
+                  "value": 1
+                }
+              }
+            ]
+          },
+          {
+            "name": "ks_entry",
+            "params": [],
+            "return_type": "i64",
+            "effects": {
+              "pure": true,
+              "no_alloc": true,
+              "no_suspend": true
+            },
+            "body": [
+              {
+                "stmt": "return",
+                "value": {
+                  "kind": "call",
+                  "callee": "impure_helper",
+                  "type": "i64",
+                  "args": []
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "expected_legality": "unsupported",
+      "program": {
+        "schema_version": "kova.vld.kovasmith_program.v1",
+        "program_id": "ks-sample-unsupported-ambient-wall-clock",
+        "profile": "unsupported_feature_probe",
+        "fuel_budget": {
+          "max_loop_steps": 16,
+          "max_call_depth": 4,
+          "max_eval_ops": 512
+        },
+        "entry_fn": "ks_entry",
+        "unsupported_features": [
+          "ambient_wall_clock_or_os_entropy"
+        ],
+        "expected_contract": {
+          "outcome": "Unsupported",
+          "return_type": "i64"
+        },
+        "functions": [
+          {
+            "name": "ks_entry",
+            "params": [],
+            "return_type": "i64",
+            "effects": {
+              "pure": false,
+              "no_alloc": true,
+              "no_suspend": true
+            },
+            "body": [
+              {
+                "stmt": "return",
+                "value": {
+                  "kind": "const",
+                  "type": "i64",
+                  "value": 0
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

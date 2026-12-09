@@ -132,3 +132,6 @@ jobs:
           python3 -m vld run --suite ecosystem_tck --use-node --receipt-out /tmp/ecosystem-receipt.json
           python3 -m vld verify-receipt --receipt /tmp/ecosystem-receipt.json
           python3 -m vld fuzz --suite ecosystem_tck --seed 42 --budget 30 --use-node
+
+      - name: Audit KovaSmith Program Model v1 & Support Matrix (VLD-C01)
+        run: python3 -m vld audit-kovasmith
