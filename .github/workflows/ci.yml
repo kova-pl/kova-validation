@@ -89,3 +89,9 @@ jobs:
           python3 -m vld run --suite regex_linear --use-node --receipt-out /tmp/regex-receipt.json
           python3 -m vld verify-receipt --receipt /tmp/regex-receipt.json
           python3 -m vld fuzz --suite regex_linear --seed 42 --budget 35 --use-node
+
+      - name: Run URL RFC 3986 & OS Lexical Path P1 suite (VLD-S10)
+        run: |
+          python3 -m vld run --suite url_path --use-node --receipt-out /tmp/urlpath-receipt.json
+          python3 -m vld verify-receipt --receipt /tmp/urlpath-receipt.json
+          python3 -m vld fuzz --suite url_path --seed 42 --budget 35 --use-node

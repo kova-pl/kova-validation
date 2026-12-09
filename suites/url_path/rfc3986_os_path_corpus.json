@@ -1,0 +1,189 @@
+[
+  {
+    "case_id": "url-rfc3986-https-ipv6-and-query",
+    "expected": "ok",
+    "request": {
+      "op": "url_parse",
+      "input": "HTTPS://user:pass@[2001:db8::1]:8443/v1/items?limit=10&sort=asc#top",
+      "arg": "",
+      "style": "posix",
+      "whatwg_compatible": true
+    }
+  },
+  {
+    "case_id": "url-anti-over-normalization-preserve-dot-segments-on-parse",
+    "expected": "ok",
+    "request": {
+      "op": "url_parse",
+      "input": "http://Example.COM:80/v1/../admin//audit?",
+      "arg": "",
+      "style": "posix",
+      "whatwg_compatible": false
+    }
+  },
+  {
+    "case_id": "url-effective-port-postgres-and-urn-no-authority",
+    "expected": "ok",
+    "request": {
+      "op": "url_parse",
+      "input": "postgres://db.internal/kovadb",
+      "arg": "",
+      "style": "posix",
+      "whatwg_compatible": true
+    }
+  },
+  {
+    "case_id": "url-urn-opaque-no-authority",
+    "expected": "ok",
+    "request": {
+      "op": "url_parse",
+      "input": "urn:isbn:0451450523",
+      "arg": "",
+      "style": "posix",
+      "whatwg_compatible": true
+    }
+  },
+  {
+    "case_id": "url-join-rfc3986-dot-segment-resolution",
+    "expected": "ok",
+    "request": {
+      "op": "url_join",
+      "input": "https://docs.kova.lang/guide/v1/intro.html",
+      "arg": "../v2/./spec.html?draft=1#sec3",
+      "style": "posix",
+      "whatwg_compatible": true
+    }
+  },
+  {
+    "case_id": "url-reject-relative-without-scheme",
+    "expected": "reject",
+    "request": {
+      "op": "url_parse",
+      "input": "/api/v1/users?active=true",
+      "arg": "",
+      "style": "posix",
+      "whatwg_compatible": true
+    }
+  },
+  {
+    "case_id": "url-reject-port-zero-and-overflow",
+    "expected": "reject",
+    "request": {
+      "op": "url_parse",
+      "input": "https://example.com:70000/path",
+      "arg": "",
+      "style": "posix",
+      "whatwg_compatible": true
+    }
+  },
+  {
+    "case_id": "url-reject-malformed-percent-encoding",
+    "expected": "reject",
+    "request": {
+      "op": "url_parse",
+      "input": "https://example.com/bad%2Gescape",
+      "arg": "",
+      "style": "posix",
+      "whatwg_compatible": false
+    }
+  },
+  {
+    "case_id": "url-reject-control-or-space-char",
+    "expected": "reject",
+    "request": {
+      "op": "url_parse",
+      "input": "https://example.com/has space/x",
+      "arg": "",
+      "style": "posix",
+      "whatwg_compatible": false
+    }
+  },
+  {
+    "case_id": "url-percent-encode-decode-utf8-roundtrip",
+    "expected": "ok",
+    "request": {
+      "op": "percent_roundtrip",
+      "input": "Kova 语言 / 100% ~_.-",
+      "arg": "",
+      "style": "posix",
+      "whatwg_compatible": true
+    }
+  },
+  {
+    "case_id": "url-percent-decode-reject-embedded-nul",
+    "expected": "reject",
+    "request": {
+      "op": "percent_decode",
+      "input": "safe%00hidden",
+      "arg": "",
+      "style": "posix",
+      "whatwg_compatible": false
+    }
+  },
+  {
+    "case_id": "url-query-params-plus-space-roundtrip",
+    "expected": "ok",
+    "request": {
+      "op": "query_params",
+      "input": "q=hello+world&tag=v1%2B0&empty=",
+      "arg": "",
+      "style": "posix",
+      "whatwg_compatible": true
+    }
+  },
+  {
+    "case_id": "path-posix-lexical-normalize-and-join",
+    "expected": "ok",
+    "request": {
+      "op": "path_inspect",
+      "input": "/usr/local/../lib/./kova.tar.gz",
+      "arg": "../bin/kova",
+      "style": "posix",
+      "whatwg_compatible": true
+    }
+  },
+  {
+    "case_id": "path-posix-dotfile-and-parent-escape",
+    "expected": "ok",
+    "request": {
+      "op": "path_inspect",
+      "input": "../repo/.gitignore",
+      "arg": "sub/./file.kova",
+      "style": "posix",
+      "whatwg_compatible": true
+    }
+  },
+  {
+    "case_id": "path-windows-drive-rooted-vs-mixed-separators",
+    "expected": "ok",
+    "request": {
+      "op": "path_inspect",
+      "input": "C:\\Users\\kova\\..\\AppData/Local/kova.exe",
+      "arg": "cache\\..\\bin\\run.bat",
+      "style": "windows",
+      "whatwg_compatible": true
+    }
+  },
+  {
+    "case_id": "path-windows-drive-relative-and-unc-share",
+    "expected": "ok",
+    "request": {
+      "op": "path_inspect",
+      "input": "C:workspace\\..\\src\\main.kova",
+      "arg": "lib\\mod.kova",
+      "style": "windows",
+      "whatwg_compatible": true
+    }
+  },
+  {
+    "case_id": "path-windows-unc-rooted-share",
+    "expected": "ok",
+    "request": {
+      "op": "path_inspect",
+      "input": "\\\\filesrv\\builds\\nightly\\..\\latest\\kova.zip",
+      "arg": "..\\sha256.txt",
+      "style": "windows",
+      "whatwg_compatible": true
+    }
+  }
+]

@@ -276,16 +276,20 @@
       "tier": "p1",
       "ticket": "KOV-1102",
       "suite": "url_path",
-      "status": "planned_p1",
+      "status": "active_p1",
       "authoritative_spec": "RFC 3986 / WHATWG URL Profile & OS-Specific Path Semantics (POSIX vs Win32)",
       "independent_oracles": [
         {
-          "id": "node-whatwg-url",
-          "underlying_impl": "ada-url-v8"
+          "id": "rfc3986-rust-path-spec",
+          "underlying_impl": "cleanroom-rfc3986-and-rust-path-spec"
         },
         {
           "id": "python-urllib-pathlib",
           "underlying_impl": "cpython-urllib-pathlib"
+        },
+        {
+          "id": "node-whatwg-url",
+          "underlying_impl": "ada-url-v8"
         }
       ],
       "shared_impl_risk": "none",
@@ -295,7 +299,10 @@
         "invalid_port",
         "invalid_percent_escape"
       ],
-      "known_divergences": []
+      "known_divergences": [
+        "Kova std.url implements pure RFC 3986 Url.parse without WHATWG eager dot-segment collapsing or host case folding; dot-segment normalization occurs strictly on Url.join (§5.2.4).",
+        "percent_decode and query_unescape deterministically reject '%00' (embedded NUL) and non-UTF-8 byte sequences."
+      ]
     },
     {
       "package": "std.time",
