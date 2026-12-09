@@ -1,0 +1,115 @@
+{
+  "schema_version": "kova.vld.kovasmith_support_matrix.v1",
+  "kova_baseline_version": "0.4.5",
+  "independence_contract": {
+    "uses_kova_frontend_ast_or_kir": false,
+    "independent_type_and_ownership_checker": true,
+    "unsupported_never_counted_as_pass": true,
+    "observable_channels": [
+      "canonical_return_stdout",
+      "explicit_trace_events",
+      "canonical_runtime_trap",
+      "structured_compile_diagnostic"
+    ],
+    "excluded_nondeterministic_channels": [
+      "memory_addresses",
+      "wall_clock_duration",
+      "hash_seed_iteration_order",
+      "nan_payload_sign_bits"
+    ]
+  },
+  "backends": [
+    {
+      "backend_id": "llvm_o0",
+      "cli_flags": ["--backend=llvm", "-O0"],
+      "support_tier": "v1_primary",
+      "architectures": ["x86_64-linux", "aarch64-linux"]
+    },
+    {
+      "backend_id": "llvm_o2",
+      "cli_flags": ["--backend=llvm", "-O2"],
+      "support_tier": "v1_primary",
+      "architectures": ["x86_64-linux", "aarch64-linux"]
+    },
+    {
+      "backend_id": "llvm_o3",
+      "cli_flags": ["--backend=llvm", "-O3"],
+      "support_tier": "v1_primary",
+      "architectures": ["x86_64-linux", "aarch64-linux"]
+    },
+    {
+      "backend_id": "direct_o0",
+      "cli_flags": ["--backend=direct", "-O0"],
+      "support_tier": "v1_primary",
+      "architectures": ["x86_64-linux"]
+    },
+    {
+      "backend_id": "wasm32_pack",
+      "cli_flags": ["--target=wasm32-unknown-unknown"],
+      "support_tier": "c07_multi_backend_matrix",
+      "architectures": ["wasm32"]
+    }
+  ],
+  "scalar_types": {
+    "i8": {"kind": "signed_int", "bits": 8, "min": "-128", "max": "127", "status": "supported"},
+    "i16": {"kind": "signed_int", "bits": 16, "min": "-32768", "max": "32767", "status": "supported"},
+    "i32": {"kind": "signed_int", "bits": 32, "min": "-2147483648", "max": "2147483647", "status": "supported"},
+    "i64": {"kind": "signed_int", "bits": 64, "min": "-9223372036854775808", "max": "9223372036854775807", "status": "supported"},
+    "u8": {"kind": "unsigned_int", "bits": 8, "min": "0", "max": "255", "status": "supported"},
+    "u16": {"kind": "unsigned_int", "bits": 16, "min": "0", "max": "65535", "status": "supported"},
+    "u32": {"kind": "unsigned_int", "bits": 32, "min": "0", "max": "4294967295", "status": "supported"},
+    "u64": {"kind": "unsigned_int", "bits": 64, "min": "0", "max": "18446744073709551615", "status": "supported"},
+    "bool": {"kind": "boolean", "bits": 1, "status": "supported"},
+    "f64": {
+      "kind": "ieee754_binary64_deterministic_subset",
+      "bits": 64,
+      "semantics": "roundTiesToEven finite binary64 operations (+, -, *, comparisons, exact int-to-f64 <=53-bit widening); non-finite NaN payload bit-patterns excluded from V1 scalar equality",
+      "status": "supported"
+    }
+  },
+  "runtime_trap_contracts": {
+    "arithmetic_overflow": {
+      "exit_code": 101,
+      "stderr_marker": "keel runtime trap: arithmetic overflow",
+      "triggers": ["signed +,-,*,-x overflow", "unsigned +,-,* overflow"]
+    },
+    "division_by_zero": {
+      "exit_code": 101,
+      "stderr_marker": "keel runtime trap: division by zero",
+      "triggers": ["x / 0", "x % 0"]
+    },
+    "signed_division_overflow": {
+      "exit_code": 101,
+      "stderr_marker": "keel runtime trap: signed division overflow",
+      "triggers": ["INT_MIN / -1 (note: INT_MIN % -1 == 0 without trapping)"]
+    },
+    "shift_out_of_bounds": {
+      "exit_code": 101,
+      "stderr_marker": "keel runtime trap: shift count out of bounds",
+      "triggers": ["shift_count < 0", "shift_count >= lhs_bit_width"]
+    },
+    "narrow_out_of_range": {
+      "exit_code": 101,
+      "stderr_marker": "keel runtime trap: numeric narrow out of range",
+      "triggers": ["builtin.narrow[T](x) where x is outside [T.min, T.max]"]
+    }
+  },
+  "diagnostic_code_families": {
+    "syntax_violation": ["E0101"],
+    "undefined_symbol": ["E0201"],
+    "type_mismatch": ["E0202"],
+    "immutability_violation": ["E0203"],
+    "move_ownership_violation": ["E0208", "E0709"],
+    "effect_purity_violation": ["E0209", "E0219"],
+    "no_suspend_violation": ["E0220"],
+    "generic_or_visibility_violation": ["E0202", "E0212", "E0151"]
+  },
+  "unsupported_v1_features": [
+    "unbounded_recursion_or_unfuelled_loops",
+    "unsafe_raw_pointer_provenance",
+    "ambient_wall_clock_or_os_entropy",
+    "multithreaded_data_race_nondeterminism",
+    "ieee754_nan_payload_bit_identity",
+    "inline_asm_or_platform_ffi"
+  ]
+}
