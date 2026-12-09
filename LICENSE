@@ -15,6 +15,7 @@ Third-party components retain their own copyright notices and license terms
 and are not relicensed under these terms.
 
 Brand and Artwork Notice:
-The Kova name, logo, wordmark, and artwork in `assets/brand/` are copyrighted
-(Copyright (c) 2026 Kova Project (kova-pl). All rights reserved.) and are NOT licensed under
-Apache-2.0 or MIT. See TRADEMARK.md for terms.
+The Kova name and logos are trademarks stewarded by the Kova Project
+maintainers. Brand artwork under `assets/brand/` is copyrighted by its
+respective authors and is excluded from Apache-2.0 OR MIT. See
+https://github.com/kova-pl/.github/blob/main/TRADEMARK.md.
