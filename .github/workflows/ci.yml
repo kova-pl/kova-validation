@@ -11,7 +11,7 @@ on:
 
 jobs:
   validation-v0-v1:
-    name: Validation Foundation, V1 Core & Pilots (JSON / Collections / Compress)
+    name: Validation Foundation, V1 Core, Pilots & P0 Stdlib Suites
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -77,3 +77,9 @@ jobs:
           python3 -m vld run --suite math_ieee754 --use-node --receipt-out /tmp/math-receipt.json
           python3 -m vld verify-receipt --receipt /tmp/math-receipt.json
           python3 -m vld fuzz --suite math_ieee754 --seed 42 --budget 45 --use-node
+
+      - name: Run Cryptographic KAT & Project Wycheproof P0 suite (VLD-S08)
+        run: |
+          python3 -m vld run --suite crypto_wycheproof --use-node --receipt-out /tmp/crypto-receipt.json
+          python3 -m vld verify-receipt --receipt /tmp/crypto-receipt.json
+          python3 -m vld fuzz --suite crypto_wycheproof --seed 42 --budget 35 --use-node

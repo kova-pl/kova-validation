@@ -213,19 +213,23 @@
       "tier": "p0",
       "ticket": "KOV-1094",
       "suite": "crypto_wycheproof",
-      "status": "planned_p0",
+      "status": "active_p0",
       "authoritative_spec": "NIST FIPS 180-4 / 202, RFC 8439 (ChaCha20-Poly1305), RFC 8032 (Ed25519), Project Wycheproof KAT",
       "independent_oracles": [
         {
           "id": "wycheproof-official-vectors",
-          "underlying_impl": "google-wycheproof-kat"
+          "underlying_impl": "google-wycheproof-cleanroom-math"
         },
         {
-          "id": "openssl-evp-cli",
+          "id": "cleanroom-crypto-worker",
+          "underlying_impl": "cleanroom-rfc8439-rfc8032-blake3"
+        },
+        {
+          "id": "node-openssl-libcrypto",
           "underlying_impl": "openssl-libcrypto"
         }
       ],
-      "shared_impl_risk": "check_libkeel_crypto_rt_linkage_before_selecting_oracle",
+      "shared_impl_risk": "mitigated_cleanroom_python_aead_hkdf_and_openssl_crosscheck_for_pure_kova_sha_ed25519",
       "valid_input_domain": "Deterministic KAT & Wycheproof negative vectors only (statistical fuzzing is NOT treated as constant-time proof)",
       "error_categories": [
         "auth_tag_mismatch",
