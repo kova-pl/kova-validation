@@ -1,0 +1,78 @@
+{
+  "schema_version": "kova.vld.toolchain_lock.v1",
+  "governance_issue": "KOV-1069",
+  "source_repository": "kova-pl/kova",
+  "fixed_main_baseline_sha": "ad43a1fac8a3c14cd6da97e3c22d12a809aa9e7a",
+  "stage0_release_tag": "v0.4.3",
+  "native_abi_version": 1,
+  "deterministic_env": {
+    "LC_ALL": "C",
+    "TZ": "UTC",
+    "KOVA_DISABLE_SHARED_GLOBAL_CACHE": "1"
+  },
+  "stage0_artifacts": {
+    "linux-aarch64": {
+      "sha256": "ff3576e96656b5694e97c07cdc27c21d3d9fb12f22863e5bc3cf1b6534a26e4e",
+      "url": "https://github.com/kova-pl/kova/releases/download/v0.4.3/kova-v0.4.3-linux-aarch64.tar.gz"
+    },
+    "linux-x86_64": {
+      "sha256": "53b689d98754268c69eba448460cc6a12c3ee6a4642cd171f75154e83bf3564c",
+      "url": "https://github.com/kova-pl/kova/releases/download/v0.4.3/kova-v0.4.3-linux-x86_64.tar.gz"
+    },
+    "macos-arm64": {
+      "sha256": "eee6113469b60ce594d9714ef3e5f199aa9faa1c58f45413dd9bbb435e376212",
+      "url": "https://github.com/kova-pl/kova/releases/download/v0.4.3/kova-v0.4.3-macos-arm64.tar.gz"
+    },
+    "windows-x86_64": {
+      "sha256": "baee7870295978ea93c90f1a5549de63f9fa93f8392556983973090277aefbc2",
+      "url": "https://github.com/kova-pl/kova/releases/download/v0.4.3/kova-v0.4.3-windows-x86_64.zip"
+    }
+  },
+  "experimental_branch_capabilities": {
+    "exp/psc06-next-semantic-contracts": [
+      "cap.hir_facts_v2",
+      "cap.diag_d3_contract"
+    ],
+    "exp/r1-vom-readonly-bind": [
+      "cap.vom_readonly_bind"
+    ],
+    "exp/r2-composable-mem-modalities": [
+      "cap.mem_modalities_64",
+      "cap.shared_buffer_budget"
+    ],
+    "exp/r3-verified-layout-goosedb": [
+      "cap.verified_layout_simd"
+    ],
+    "exp/r4-identity-object-graphs": [
+      "cap.entity_store_lease"
+    ],
+    "exp/r5-disjoint-parallel-mutation": [
+      "cap.disjoint_partition_taskscope"
+    ],
+    "exp/r6-mvs-cost-semantics": [
+      "cap.mvs_cost_bmeta"
+    ],
+    "exp/r7-t1-syntax-ergonomics-s01-s08": [
+      "cap.t1_syntax_s01_s08"
+    ],
+    "exp/r8-t4-verified-zerocopy-async-ffi": [
+      "cap.zerocopy_async_ffi_capsule"
+    ],
+    "exp/r9-t2-t8-effects-arch-contracts": [
+      "cap.psc03_three_tier",
+      "cap.local_scratch_mask",
+      "cap.contract_purity_e0988"
+    ],
+    "exp/r10-f01-f05-framework-collab": [
+      "cap.framework_f01_f05"
+    ],
+    "exp/r11-vom-wave2-ui-and-mutable-arbitration": [
+      "cap.vom_wave2_ui_arbitration"
+    ],
+    "exp/r12-static-interval-and-lean4-v2": [
+      "cap.static_affine_disjoint",
+      "cap.lean4_v2_bridge",
+      "cap.modality_leak_attribution"
+    ]
+  }
+}

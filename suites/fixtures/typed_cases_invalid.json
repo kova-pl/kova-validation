@@ -1,0 +1,92 @@
+[
+  {
+    "reason": "unknown_schema_version",
+    "case": {
+      "schema_version": "kova.vld.typed_case.v999",
+      "case_id": "bad-version-001",
+      "suite": "std.json",
+      "contract": {
+        "contract_id": "c1",
+        "schema_version": "kova.vld.semantic_contract.v1",
+        "comparator_mode": "exact",
+        "comparator_version": "1.0.0",
+        "spec_source": "RFC 8259",
+        "version_range": ">=0.4.0"
+      },
+      "input": {"kind": "bytes", "hex": "7b7d"},
+      "expected_outcomes": ["ok"]
+    }
+  },
+  {
+    "reason": "unknown_comparator_mode",
+    "case": {
+      "schema_version": "kova.vld.typed_case.v1",
+      "case_id": "bad-comparator-001",
+      "suite": "std.json",
+      "contract": {
+        "contract_id": "c1",
+        "schema_version": "kova.vld.semantic_contract.v1",
+        "comparator_mode": "fuzzy_magic",
+        "comparator_version": "1.0.0",
+        "spec_source": "RFC 8259",
+        "version_range": ">=0.4.0"
+      },
+      "input": {"kind": "bytes", "hex": "7b7d"},
+      "expected_outcomes": ["ok"]
+    }
+  },
+  {
+    "reason": "invalid_hex_bytes",
+    "case": {
+      "schema_version": "kova.vld.typed_case.v1",
+      "case_id": "bad-hex-001",
+      "suite": "std.compress",
+      "contract": {
+        "contract_id": "c2",
+        "schema_version": "kova.vld.semantic_contract.v1",
+        "comparator_mode": "roundtrip_interop",
+        "comparator_version": "1.0.0",
+        "spec_source": "RFC 1951",
+        "version_range": ">=0.4.0"
+      },
+      "input": {"kind": "bytes", "hex": "zz-not-hex"},
+      "expected_outcomes": ["ok"]
+    }
+  },
+  {
+    "reason": "int_overflow_for_width",
+    "case": {
+      "schema_version": "kova.vld.typed_case.v1",
+      "case_id": "bad-int-overflow-001",
+      "suite": "std.core",
+      "contract": {
+        "contract_id": "c3",
+        "schema_version": "kova.vld.semantic_contract.v1",
+        "comparator_mode": "exact",
+        "comparator_version": "1.0.0",
+        "spec_source": "Kova Core",
+        "version_range": ">=0.4.0"
+      },
+      "input": {"kind": "int", "width": "u8", "decimal": "256"},
+      "expected_outcomes": ["ok"]
+    }
+  },
+  {
+    "reason": "unknown_outcome_state",
+    "case": {
+      "schema_version": "kova.vld.typed_case.v1",
+      "case_id": "bad-outcome-001",
+      "suite": "std.json",
+      "contract": {
+        "contract_id": "c4",
+        "schema_version": "kova.vld.semantic_contract.v1",
+        "comparator_mode": "exact",
+        "comparator_version": "1.0.0",
+        "spec_source": "RFC 8259",
+        "version_range": ">=0.4.0"
+      },
+      "input": {"kind": "bytes", "hex": "7b7d"},
+      "expected_outcomes": ["probably_fine"]
+    }
+  }
+]

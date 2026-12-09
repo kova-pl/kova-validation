@@ -1,0 +1,131 @@
+[
+  {
+    "schema_version": "kova.vld.typed_case.v1",
+    "case_id": "json-rfc8259-duplicate-key-001",
+    "suite": "std.json",
+    "contract": {
+      "contract_id": "contract.json.rfc8259.v1",
+      "schema_version": "kova.vld.semantic_contract.v1",
+      "comparator_mode": "typed_structural",
+      "comparator_version": "1.0.0",
+      "spec_source": "RFC 8259 Section 4",
+      "version_range": ">=0.4.0",
+      "preconditions": ["utf8_input"],
+      "allowed_differences": ["duplicate_key_policy_must_be_explicit"],
+      "error_categories": ["syntax_error", "duplicate_key", "depth_limit"]
+    },
+    "input": {
+      "kind": "bytes",
+      "hex": "7b2261223a312c2261223a327d"
+    },
+    "expected_outcomes": ["ok", "reject"],
+    "required_capabilities": ["std.json"],
+    "metadata": {
+      "description": "JSON object with duplicate key {\"a\":1,\"a\":2} encoded as exact bytes"
+    }
+  },
+  {
+    "schema_version": "kova.vld.typed_case.v1",
+    "case_id": "collections-hashmap-trace-001",
+    "suite": "std.collections",
+    "contract": {
+      "contract_id": "contract.collections.hashmap.v1",
+      "schema_version": "kova.vld.semantic_contract.v1",
+      "comparator_mode": "exact",
+      "comparator_version": "1.0.0",
+      "spec_source": "Kova Collections Deterministic Map Contract",
+      "version_range": ">=0.4.0",
+      "preconditions": ["bounded_capacity"],
+      "allowed_differences": [],
+      "error_categories": ["capacity_exceeded", "missing_key"]
+    },
+    "input": {
+      "kind": "operation_trace",
+      "ops": [
+        {"op": "insert", "key": "k1", "value": "10"},
+        {"op": "insert", "key": "k1", "value": "20"},
+        {"op": "get", "key": "k1"},
+        {"op": "remove", "key": "k1"},
+        {"op": "len"}
+      ]
+    },
+    "expected_outcomes": ["ok"],
+    "required_capabilities": ["std.collections"],
+    "metadata": {
+      "description": "Deterministic HashMap insert/overwrite/get/remove trace"
+    }
+  },
+  {
+    "schema_version": "kova.vld.typed_case.v1",
+    "case_id": "compress-deflate-roundtrip-001",
+    "suite": "std.compress",
+    "contract": {
+      "contract_id": "contract.compress.deflate.v1",
+      "schema_version": "kova.vld.semantic_contract.v1",
+      "comparator_mode": "roundtrip_interop",
+      "comparator_version": "1.0.0",
+      "spec_source": "RFC 1951 DEFLATE Compressed Data Format",
+      "version_range": ">=0.4.0",
+      "preconditions": ["max_uncompressed_bytes<=1048576"],
+      "allowed_differences": ["compressed_bytes_may_differ_if_roundtrip_matches"],
+      "error_categories": ["corrupt_stream", "truncated_input", "output_limit"]
+    },
+    "input": {
+      "kind": "bytes",
+      "hex": "4b6f76612076616c69646174696f6e20726f756e647472697021"
+    },
+    "expected_outcomes": ["ok"],
+    "required_capabilities": ["std.compress"],
+    "metadata": {
+      "description": "Cross-implementation DEFLATE compress/decompress interop bytes"
+    }
+  },
+  {
+    "schema_version": "kova.vld.typed_case.v1",
+    "case_id": "math-f64-neg-zero-bits-001",
+    "suite": "std.math",
+    "contract": {
+      "contract_id": "contract.math.ieee754.v1",
+      "schema_version": "kova.vld.semantic_contract.v1",
+      "comparator_mode": "numeric_ulp",
+      "comparator_version": "1.0.0",
+      "spec_source": "IEEE 754-2019",
+      "version_range": ">=0.4.0",
+      "allowed_differences": ["canonical_nan_payload"],
+      "error_categories": []
+    },
+    "input": {
+      "kind": "float_bits",
+      "width": "f64",
+      "bits_hex": "8000000000000000"
+    },
+    "expected_outcomes": ["ok"],
+    "required_capabilities": ["std.math"],
+    "metadata": {
+      "description": "IEEE-754 negative zero represented via exact 64-bit hex pattern"
+    }
+  },
+  {
+    "schema_version": "kova.vld.typed_case.v1",
+    "case_id": "int-i128-boundary-001",
+    "suite": "std.core",
+    "contract": {
+      "contract_id": "contract.core.int128.v1",
+      "schema_version": "kova.vld.semantic_contract.v1",
+      "comparator_mode": "exact",
+      "comparator_version": "1.0.0",
+      "spec_source": "Kova Core Integer Semantics",
+      "version_range": ">=0.4.0"
+    },
+    "input": {
+      "kind": "int",
+      "width": "i128",
+      "decimal": "170141183460469231731687303715884105727"
+    },
+    "expected_outcomes": ["ok"],
+    "required_capabilities": [],
+    "metadata": {
+      "description": "Exact i128::MAX without JSON float64 rounding"
+    }
+  }
+]
