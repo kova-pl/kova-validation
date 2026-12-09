@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import math
 import shutil
 import tempfile
@@ -9,7 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from vld.comparator import ComparisonVerdict, Observation, arbitrate_oracles
+from vld.comparator import ComparisonVerdict, Observation, arbitrate_oracles, compare_pair
 from vld.corpus import CorpusCAS
 from vld.generator import generate_json_case
 from vld.oracle import build_default_json_registry, eval_pure_rfc8259, execute_json_worker
@@ -38,8 +39,6 @@ def _within_v8_capability(ref_obs: Observation) -> bool:
         if isinstance(v, int):
             return -_MAX_IEEE754_SAFE_INT <= v <= _MAX_IEEE754_SAFE_INT
         if isinstance(v, float):
-            # JS JSON.stringify serializes whole-number floats (e.g., 1.0, -0.0) without '.0'
-            # and loses the sign bit of -0.0; exclude those from V8 cross-check.
             if not math.isfinite(v):
                 return False
             if v == 0.0 and math.copysign(1.0, v) < 0:
@@ -60,6 +59,7 @@ def _within_v8_capability(ref_obs: Observation) -> bool:
 class PilotRunReport:
     suite: str
     mode: str
+    target_oracle: str
     total_cases: int
     matched: int
     mismatched: int
@@ -80,6 +80,7 @@ class PilotRunReport:
             "schema_version": "kova.vld.pilot_report.v1",
             "suite": self.suite,
             "mode": self.mode,
+            "target_oracle": self.target_oracle,
             "total_cases": self.total_cases,
             "matched": self.matched,
             "mismatched": self.mismatched,
@@ -96,14 +97,28 @@ def _evaluate_single_json_input(
     *,
     target_client: IsolatedWorkerClient,
     target_oracle_id: str,
+    py_ref_client: IsolatedWorkerClient | None = None,
     node_client: IsolatedWorkerClient | None = None,
 ) -> tuple[ComparisonVerdict, Observation, list[Observation]]:
     target_obs = execute_json_worker(target_client, target_oracle_id, raw_bytes)
-    ref_rfc = eval_pure_rfc8259(raw_bytes)
-    refs = [ref_rfc]
 
-    # Cross-check against Node.js V8 when available and within V8's declared capability envelope.
-    if node_client is not None and _within_v8_capability(ref_rfc):
+    # Kova std.json enforces strict RFC 8259 §4 I-JSON duplicate-key rejection;
+    # Python stdlib json follows last-write-wins while flagging duplicate_keys_seen.
+    strict_dup = target_oracle_id == "kova-std-json"
+    ref_lenient = eval_pure_rfc8259(raw_bytes, reject_duplicate_keys=False)
+    ref_primary = (
+        eval_pure_rfc8259(raw_bytes, reject_duplicate_keys=True)
+        if strict_dup
+        else ref_lenient
+    )
+    refs = [ref_primary]
+
+    if py_ref_client is not None and not ref_lenient.duplicate_keys_seen:
+        py_obs = execute_json_worker(py_ref_client, "python-stdlib-json", raw_bytes)
+        if py_obs.outcome != "infra_error":
+            refs.append(py_obs)
+
+    if node_client is not None and not ref_lenient.duplicate_keys_seen and _within_v8_capability(ref_lenient):
         node_obs = execute_json_worker(node_client, "node-v8-json", raw_bytes)
         if node_obs.outcome != "infra_error":
             refs.append(node_obs)
@@ -114,6 +129,20 @@ def _evaluate_single_json_input(
         mode="typed_structural",
         allowed_differences=("ignore_numeric_lexeme",),
     )
+
+    # Bidirectional roundtrip invariant on valid non-duplicate-key observations
+    if verdict.verdict == "match" and target_obs.outcome == "ok" and not ref_lenient.duplicate_keys_seen:
+        serialized = json.dumps(target_obs.value, ensure_ascii=False).encode("utf-8")
+        rt_obs = eval_pure_rfc8259(serialized, reject_duplicate_keys=strict_dup)
+        rt_cmp = compare_pair(
+            target_obs,
+            rt_obs,
+            mode="typed_structural",
+            allowed_differences=("ignore_numeric_lexeme",),
+        )
+        if rt_cmp.verdict != "match":
+            return rt_cmp, target_obs, refs
+
     return verdict, target_obs, refs
 
 
@@ -121,6 +150,8 @@ def run_json_pilot(
     repo_root: Path,
     *,
     mode: str = "corpus",
+    target: str = "auto",
+    kova_binary: Path | None = None,
     seed: int = 42,
     budget: int = 50,
     fault_mode: str = "none",
@@ -128,23 +159,41 @@ def run_json_pilot(
     use_node_oracle: bool = False,
 ) -> PilotRunReport:
     """Execute the VLD-S02 JSON differential pilot over curated corpus or deterministic fuzzer."""
-    reg = build_default_json_registry(repo_root)
-    py_desc = reg.get("python-stdlib-json")
-    assert py_desc.command is not None
+    reg = build_default_json_registry(repo_root, kova_binary=kova_binary)
+    if target == "auto":
+        target_id = "kova-std-json" if reg.has("kova-std-json") else "python-stdlib-json"
+    else:
+        target_id = target
 
-    cmd = list(py_desc.command)
+    target_desc = reg.get(target_id)
+    assert target_desc.command is not None
+    cmd = list(target_desc.command)
     if fault_mode != "none":
         cmd.extend(["--fault-mode", fault_mode])
 
-    target_client = IsolatedWorkerClient(cmd, mode="persistent", timeout_s=2.0)
+    target_client = IsolatedWorkerClient(cmd, mode="persistent", timeout_s=2.0, startup_timeout_s=25.0)
+    py_ref_client: IsolatedWorkerClient | None = None
     node_client: IsolatedWorkerClient | None = None
-    oracles_used = ["python-stdlib-json", "pure-python-rfc8259"]
 
-    if use_node_oracle and shutil.which("node"):
+    primary_ref_name = (
+        "pure-python-rfc8259-strict" if target_id == "kova-std-json" else "pure-python-rfc8259"
+    )
+    oracles_used = [target_id, primary_ref_name]
+
+    if target_id != "python-stdlib-json":
+        py_desc = reg.get("python-stdlib-json")
+        if py_desc.command is not None:
+            py_ref_client = IsolatedWorkerClient(py_desc.command, mode="persistent", timeout_s=2.0)
+            py_ref_client.start()
+            oracles_used.append("python-stdlib-json")
+
+    if use_node_oracle and shutil.which("node") and reg.has("node-v8-json"):
         try:
             node_desc = reg.get("node-v8-json")
             if node_desc.command is not None:
-                node_client = IsolatedWorkerClient(node_desc.command, mode="persistent", timeout_s=2.0)
+                node_client = IsolatedWorkerClient(
+                    node_desc.command, mode="persistent", timeout_s=2.0, startup_timeout_s=15.0
+                )
                 node_client.start()
                 oracles_used.append("node-v8-json")
         except Exception:
@@ -174,7 +223,8 @@ def run_json_pilot(
             verdict, _target_obs, _refs = _evaluate_single_json_input(
                 raw_bytes,
                 target_client=target_client,
-                target_oracle_id="python-stdlib-json",
+                target_oracle_id=target_id,
+                py_ref_client=py_ref_client,
                 node_client=node_client,
             )
             if verdict.verdict == "match":
@@ -186,7 +236,7 @@ def run_json_pilot(
                 )
                 minimized = delta_minimize_bytes(
                     raw_bytes,
-                    lambda b: _classify_for_minimize(b, target_client, "python-stdlib-json"),
+                    lambda b: _classify_for_minimize(b, target_client, target_id),
                     target_signature=sig,
                     max_steps=40,
                 )
@@ -206,7 +256,7 @@ def run_json_pilot(
                         contract_id=JSON_CONTRACT_ID,
                         toolchain_digest=toolchain_digest,
                         oracles=tuple(oracles_used),
-                        replay_command=f"python3 -m vld replay --bundle <bundle_path>",
+                        replay_command="python3 -m vld replay --bundle <bundle_path>",
                     )
                 )
             elif verdict.verdict == "disputed":
@@ -215,12 +265,15 @@ def run_json_pilot(
                 inconclusive += 1
     finally:
         target_client.close()
+        if py_ref_client is not None:
+            py_ref_client.close()
         if node_client is not None:
             node_client.close()
 
     return PilotRunReport(
         suite="json_pilot",
         mode=mode,
+        target_oracle=target_id,
         total_cases=len(cases),
         matched=matched,
         mismatched=mismatched,
@@ -245,20 +298,29 @@ def _classify_for_minimize(
 
 
 def replay_json_failure_bundle(
-    repo_root: Path, bundle: FailureBundle, *, fault_mode: str = "none"
+    repo_root: Path,
+    bundle: FailureBundle,
+    *,
+    fault_mode: str = "none",
+    kova_binary: Path | None = None,
 ) -> ComparisonVerdict:
     """Deterministically replay a recorded JSON failure bundle."""
-    reg = build_default_json_registry(repo_root)
-    py_desc = reg.get("python-stdlib-json")
-    assert py_desc.command is not None
-    cmd = list(py_desc.command)
+    reg = build_default_json_registry(repo_root, kova_binary=kova_binary)
+    target_id = (
+        "kova-std-json"
+        if ("kova-std-json" in bundle.oracles and reg.has("kova-std-json"))
+        else "python-stdlib-json"
+    )
+    target_desc = reg.get(target_id)
+    assert target_desc.command is not None
+    cmd = list(target_desc.command)
     if fault_mode != "none":
         cmd.extend(["--fault-mode", fault_mode])
-    client = IsolatedWorkerClient(cmd, mode="batch", timeout_s=2.0)
+    client = IsolatedWorkerClient(cmd, mode="batch", timeout_s=2.0, startup_timeout_s=25.0)
     try:
         raw = bytes.fromhex(bundle.input_hex)
         verdict, _, _ = _evaluate_single_json_input(
-            raw, target_client=client, target_oracle_id="python-stdlib-json"
+            raw, target_client=client, target_oracle_id=target_id
         )
         return verdict
     finally:

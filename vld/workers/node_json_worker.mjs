@@ -98,3 +98,4 @@ process.stdin.on("data", (chunk) => {
     }
   }
 });
+process.stdin.resume();

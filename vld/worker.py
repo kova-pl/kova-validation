@@ -147,6 +147,7 @@ class IsolatedWorkerClient:
         *,
         mode: str = "persistent",
         timeout_s: float = 2.0,
+        startup_timeout_s: float = 15.0,
         max_frame_bytes: int = DEFAULT_MAX_FRAME_BYTES,
         env: dict[str, str] | None = None,
     ) -> None:
@@ -155,6 +156,7 @@ class IsolatedWorkerClient:
         self.command = list(command)
         self.mode = mode
         self.timeout_s = timeout_s
+        self.startup_timeout_s = max(timeout_s, startup_timeout_s)
         self.max_frame_bytes = max_frame_bytes
         self.env = env
         self._proc: subprocess.Popen[bytes] | None = None
@@ -174,7 +176,7 @@ class IsolatedWorkerClient:
         )
         req_id = self._alloc_req_id()
         self._send_frame(Frame(msg_type=MSG_HELLO, req_id=req_id, payload=b"v1"))
-        reply = self._recv_frame(deadline=time.monotonic() + self.timeout_s)
+        reply = self._recv_frame(deadline=time.monotonic() + self.startup_timeout_s)
         if reply.msg_type != MSG_HELLO_ACK or reply.req_id != req_id:
             self.kill_process_tree()
             raise ProtocolError(
@@ -276,6 +278,7 @@ class IsolatedWorkerClient:
             self.command,
             mode="batch",
             timeout_s=self.timeout_s if timeout_s is None else timeout_s,
+            startup_timeout_s=self.startup_timeout_s,
             max_frame_bytes=self.max_frame_bytes,
             env=self.env,
         )

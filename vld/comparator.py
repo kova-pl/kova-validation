@@ -7,6 +7,22 @@ import struct
 from dataclasses import dataclass
 from typing import Any
 
+COMPARATOR_MODE_ALIASES: dict[str, str] = {
+    "exact": "exact",
+    "exact_bytes": "exact",
+    "trace_equivalence": "exact",
+    "typed_structural": "typed_structural",
+    "unordered": "unordered",
+    "set_unordered": "unordered",
+    "error_category": "error_category",
+    "diagnostic_category": "error_category",
+    "numeric_ulp": "numeric_ulp",
+    "float_ulp": "numeric_ulp",
+    "roundtrip_interop": "roundtrip_interop",
+    "invariant_allowed_outcomes": "invariant_allowed_outcomes",
+    "property_only": "invariant_allowed_outcomes",
+}
+
 
 @dataclass(frozen=True)
 class Observation:
@@ -48,6 +64,10 @@ def compare_pair(
     allowed_outcomes: tuple[str, ...] = (),
 ) -> ComparisonVerdict:
     """Compare two oracle observations without silently dropping duplicate keys, error categories, or numeric precision."""
+    canonical_mode = COMPARATOR_MODE_ALIASES.get(mode)
+    if canonical_mode is None:
+        raise ValueError(f"unsupported comparator mode: {mode!r}")
+
     if left.outcome == "infra_error" or right.outcome == "infra_error":
         return ComparisonVerdict(
             verdict="infra_error",
@@ -63,7 +83,7 @@ def compare_pair(
             reason=f"unsupported:{left.oracle_id}={left.outcome},{right.oracle_id}={right.outcome}",
         )
 
-    if mode == "invariant_allowed_outcomes":
+    if canonical_mode == "invariant_allowed_outcomes":
         if left.outcome in allowed_outcomes and right.outcome in allowed_outcomes:
             return ComparisonVerdict("match", "ok", mode)
         return ComparisonVerdict(
@@ -74,7 +94,6 @@ def compare_pair(
         )
 
     if left.outcome != right.outcome:
-        # Duplicate-key policy is only allowed to differ if explicitly declared in allowed_differences
         if (
             "duplicate_key_policy_explicit" in allowed_differences
             and (left.duplicate_keys_seen or right.duplicate_keys_seen)
@@ -94,7 +113,7 @@ def compare_pair(
         )
 
     if left.outcome != "ok":
-        if mode == "error_category":
+        if canonical_mode == "error_category":
             if left.error_category != right.error_category:
                 return ComparisonVerdict(
                     verdict="mismatch",
@@ -104,7 +123,6 @@ def compare_pair(
                 )
         return ComparisonVerdict("match", "ok", mode)
 
-    # Both outcomes are 'ok': never allow normalization to hide duplicate key divergence
     if (
         left.duplicate_keys_seen != right.duplicate_keys_seen
         and "ignore_duplicate_key_flag" not in allowed_differences
@@ -116,7 +134,7 @@ def compare_pair(
             reason=f"duplicate_key_flag_mismatch:{left.duplicate_keys_seen} vs {right.duplicate_keys_seen}",
         )
 
-    if mode == "exact":
+    if canonical_mode == "exact":
         if left.value == right.value and type(left.value) is type(right.value):
             return ComparisonVerdict("match", "ok", mode)
         return ComparisonVerdict(
@@ -126,7 +144,7 @@ def compare_pair(
             reason=f"exact_mismatch:{left.value!r} vs {right.value!r}",
         )
 
-    if mode == "typed_structural":
+    if canonical_mode == "typed_structural":
         if left.numeric_lexemes != right.numeric_lexemes and (
             left.numeric_lexemes or right.numeric_lexemes
         ):
@@ -146,7 +164,7 @@ def compare_pair(
             reason=f"typed_structural_mismatch:{left.value!r} vs {right.value!r}",
         )
 
-    if mode == "unordered":
+    if canonical_mode == "unordered":
         if isinstance(left.value, list) and isinstance(right.value, list):
             if sorted(repr(x) for x in left.value) == sorted(repr(x) for x in right.value):
                 return ComparisonVerdict("match", "ok", mode)
@@ -157,7 +175,7 @@ def compare_pair(
             reason=f"unordered_mismatch:{left.value!r} vs {right.value!r}",
         )
 
-    if mode == "numeric_ulp":
+    if canonical_mode == "numeric_ulp":
         if not isinstance(left.value, (int, float)) or not isinstance(right.value, (int, float)):
             return ComparisonVerdict("mismatch", "reject", mode, reason="non_numeric_value")
         lf, rf = float(left.value), float(right.value)
@@ -179,7 +197,7 @@ def compare_pair(
             "mismatch", "reject", mode, reason=f"ulp_exceeded:{dist}>{max_ulp}"
         )
 
-    if mode == "roundtrip_interop":
+    if canonical_mode == "roundtrip_interop":
         if left.value == right.value:
             return ComparisonVerdict("match", "ok", mode)
         return ComparisonVerdict(
@@ -189,12 +207,10 @@ def compare_pair(
             reason="roundtrip_payload_mismatch",
         )
 
-    if mode == "error_category":
-        if left.value == right.value:
-            return ComparisonVerdict("match", "ok", mode)
-        return ComparisonVerdict("mismatch", "reject", mode, reason="value_mismatch")
-
-    raise ValueError(f"unsupported comparator mode: {mode!r}")
+    # error_category with ok outcomes
+    if left.value == right.value:
+        return ComparisonVerdict("match", "ok", mode)
+    return ComparisonVerdict("mismatch", "reject", mode, reason="value_mismatch")
 
 
 def arbitrate_oracles(
@@ -210,7 +226,6 @@ def arbitrate_oracles(
     if not reference_observations:
         return ComparisonVerdict("infra_error", "infra_error", mode, reason="no_reference_oracles")
 
-    # First check consensus among reference oracles
     if len(reference_observations) >= 2:
         base_ref = reference_observations[0]
         for other_ref in reference_observations[1:]:

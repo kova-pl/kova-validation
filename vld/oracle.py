@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import shutil
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -22,11 +23,18 @@ class RFC8259ParseError(ValueError):
 class _RFC8259Parser:
     """Independent strict RFC 8259 JSON parser (zero dependency on Python's stdlib json)."""
 
-    def __init__(self, text: str, *, max_depth: int = 128) -> None:
+    def __init__(
+        self,
+        text: str,
+        *,
+        max_depth: int = 128,
+        reject_duplicate_keys: bool = False,
+    ) -> None:
         self.text = text
         self.n = len(text)
         self.pos = 0
         self.max_depth = max_depth
+        self.reject_duplicate_keys = reject_duplicate_keys
         self.duplicate_keys_seen = False
         self.numeric_lexemes: list[str] = []
 
@@ -92,6 +100,8 @@ class _RFC8259Parser:
             val = self._parse_value(depth)
             if key in obj:
                 self.duplicate_keys_seen = True
+                if self.reject_duplicate_keys:
+                    raise RFC8259ParseError("duplicate_key", f"duplicate object key {key!r}")
             obj[key] = val
             self._skip_ws()
             if self.pos >= self.n:
@@ -213,29 +223,34 @@ class _RFC8259Parser:
         return float(lexeme)
 
 
-def eval_pure_rfc8259(raw_bytes: bytes) -> Observation:
+def eval_pure_rfc8259(
+    raw_bytes: bytes,
+    *,
+    reject_duplicate_keys: bool = False,
+) -> Observation:
     """Evaluate raw JSON bytes using the independent pure-Python RFC 8259 reference parser."""
+    oracle_id = "pure-python-rfc8259-strict" if reject_duplicate_keys else "pure-python-rfc8259"
     try:
         text = raw_bytes.decode("utf-8", errors="strict")
     except UnicodeDecodeError as exc:
         return Observation(
-            oracle_id="pure-python-rfc8259",
+            oracle_id=oracle_id,
             outcome="reject",
             error_category="invalid_utf8",
             detail=str(exc),
         )
-    parser = _RFC8259Parser(text)
+    parser = _RFC8259Parser(text, reject_duplicate_keys=reject_duplicate_keys)
     try:
         val = parser.parse()
     except RFC8259ParseError as exc:
         return Observation(
-            oracle_id="pure-python-rfc8259",
+            oracle_id=oracle_id,
             outcome="reject",
             error_category=exc.category,
             detail=str(exc),
         )
     return Observation(
-        oracle_id="pure-python-rfc8259",
+        oracle_id=oracle_id,
         outcome="ok",
         value=val,
         duplicate_keys_seen=parser.duplicate_keys_seen,
@@ -262,6 +277,9 @@ class OracleRegistry:
 
     def register(self, desc: OracleDescriptor) -> None:
         self._oracles[desc.oracle_id] = desc
+
+    def has(self, oracle_id: str) -> bool:
+        return oracle_id in self._oracles
 
     def get(self, oracle_id: str) -> OracleDescriptor:
         if oracle_id not in self._oracles:
@@ -303,10 +321,25 @@ def _file_sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def build_default_json_registry(repo_root: Path) -> OracleRegistry:
+def resolve_kova_binary(kova_binary: Path | None = None) -> Path | None:
+    if kova_binary is not None and kova_binary.is_file():
+        return kova_binary
+    found = shutil.which("kova")
+    if found:
+        return Path(found)
+    return None
+
+
+def build_default_json_registry(
+    repo_root: Path,
+    *,
+    kova_binary: Path | None = None,
+) -> OracleRegistry:
     reg = OracleRegistry()
     py_worker = repo_root / "vld" / "workers" / "python_json_worker.py"
     node_worker = repo_root / "vld" / "workers" / "node_json_worker.mjs"
+    kova_worker = repo_root / "vld" / "workers" / "kova_json_worker.py"
+    resolved_kova = resolve_kova_binary(kova_binary)
 
     reg.register(
         OracleDescriptor(
@@ -342,6 +375,18 @@ def build_default_json_registry(repo_root: Path) -> OracleRegistry:
                 command=("node", str(node_worker)),
             )
         )
+    if resolved_kova is not None and kova_worker.is_file():
+        reg.register(
+            OracleDescriptor(
+                oracle_id="kova-std-json",
+                language="kova",
+                version="nightly",
+                license="Apache-2.0 OR MIT",
+                underlying_impl="kova-pure-std-json",
+                source_sha256=_file_sha256(resolved_kova),
+                command=(sys.executable, str(kova_worker), "--kova-bin", str(resolved_kova)),
+            )
+        )
     return reg
 
 
@@ -355,7 +400,6 @@ def execute_json_worker(client: IsolatedWorkerClient, oracle_id: str, raw_bytes:
             detail=res.error_detail,
         )
     if res.outcome == "reject":
-        # Worker returned structured MSG_ERROR payload: "<category>:<detail>"
         text = res.payload.decode("utf-8", errors="replace")
         cat, _, detail = text.partition(":")
         return Observation(
