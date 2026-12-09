@@ -1,0 +1,104 @@
+[
+  {
+    "case_id": "rx-anchors-and-bounded-quantifier",
+    "expected": "ok",
+    "request": {
+      "op": "is_match",
+      "pattern": "^[a-z]{2,4}_[0-9]{1,3}$",
+      "text": "kova_42"
+    }
+  },
+  {
+    "case_id": "rx-leftmost-first-alternation-span",
+    "expected": "ok",
+    "request": {
+      "op": "find",
+      "pattern": "ab|abc",
+      "text": "zzabczz"
+    }
+  },
+  {
+    "case_id": "rx-unicode-multibyte-utf8-byte-spans",
+    "expected": "ok",
+    "request": {
+      "op": "find_all",
+      "pattern": "α+β",
+      "text": "xααβyαβz"
+    }
+  },
+  {
+    "case_id": "rx-empty-match-progression-find-all",
+    "expected": "ok",
+    "request": {
+      "op": "find_all",
+      "pattern": "a*",
+      "text": "baab"
+    }
+  },
+  {
+    "case_id": "rx-replace-all-digits",
+    "expected": "ok",
+    "request": {
+      "op": "replace_all",
+      "pattern": "\\d+",
+      "text": "v1.20.300",
+      "replacement": "#"
+    }
+  },
+  {
+    "case_id": "rx-redos-linear-time-immunity-nested-plus",
+    "expected": "ok",
+    "request": {
+      "op": "is_match",
+      "pattern": "(a+)+b",
+      "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaac",
+      "redos": true,
+      "expected_redos_result": "false"
+    }
+  },
+  {
+    "case_id": "rx-reject-empty-pattern",
+    "expected": "reject",
+    "request": {
+      "op": "is_match",
+      "pattern": "",
+      "text": "abc"
+    }
+  },
+  {
+    "case_id": "rx-reject-unclosed-group",
+    "expected": "reject",
+    "request": {
+      "op": "is_match",
+      "pattern": "(ab|cd",
+      "text": "ab"
+    }
+  },
+  {
+    "case_id": "rx-reject-unmatched-close-paren",
+    "expected": "reject",
+    "request": {
+      "op": "is_match",
+      "pattern": "ab)cd",
+      "text": "abcd"
+    }
+  },
+  {
+    "case_id": "rx-reject-reversed-char-class-range",
+    "expected": "reject",
+    "request": {
+      "op": "is_match",
+      "pattern": "[z-a]",
+      "text": "m"
+    }
+  },
+  {
+    "case_id": "rx-reject-repeat-count-above-1000-complexity-cap",
+    "expected": "reject",
+    "request": {
+      "op": "is_match",
+      "pattern": "a{1001}",
+      "text": "a"
+    }
+  }
+]
