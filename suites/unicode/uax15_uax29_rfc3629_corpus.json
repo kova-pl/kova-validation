@@ -1,0 +1,96 @@
+[
+  {
+    "case_id": "uax15-nfc-combining-ordering-canonical",
+    "op": "nfc",
+    "min_ucd": "14.0",
+    "payload_utf8": "e\u0302\u0323_vs_e\u0323\u0302",
+    "expected": "ok"
+  },
+  {
+    "case_id": "uax15-nfc-hangul-jamo-lvt-composition",
+    "op": "nfc",
+    "min_ucd": "14.0",
+    "payload_utf8": "\u1100\u1161\u11a8",
+    "expected": "ok"
+  },
+  {
+    "case_id": "uax15-nfc-singleton-angstrom-exclusion",
+    "op": "nfc",
+    "min_ucd": "14.0",
+    "payload_utf8": "\u212b\u0344",
+    "expected": "ok"
+  },
+  {
+    "case_id": "uax15-stream-safe-reject-35-combining-run",
+    "op": "nfc_stream_safe",
+    "min_ucd": "14.0",
+    "payload_utf8": "a\u0301\u0301\u0301\u0301\u0301\u0301\u0301\u0301\u0301\u0301\u0301\u0301\u0301\u0301\u0301\u0301\u0301\u0301\u0301\u0301\u0301\u0301\u0301\u0301\u0301\u0301\u0301\u0301\u0301\u0301\u0301\u0301\u0301\u0301\u0301",
+    "expected": "reject"
+  },
+  {
+    "case_id": "uax29-crlf-single-cluster-vs-lfcr-two",
+    "op": "graphemes",
+    "min_ucd": "14.0",
+    "payload_utf8": "a\r\nb\n\rc",
+    "expected": "ok"
+  },
+  {
+    "case_id": "uax29-zwj-family-emoji-single-cluster",
+    "op": "graphemes",
+    "min_ucd": "14.0",
+    "payload_utf8": "\ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67\u200d\ud83d\udc66",
+    "payload_hex": "f09f91a8e2808df09f91a9e2808df09f91a7e2808df09f91a6",
+    "expected": "ok"
+  },
+  {
+    "case_id": "uax29-regional-indicator-three-flags",
+    "op": "graphemes",
+    "min_ucd": "14.0",
+    "payload_hex": "f09f87b8f09f87acf09f87ba",
+    "expected": "ok"
+  },
+  {
+    "case_id": "uax29-ucd16-gb9c-devanagari-conjunct-ksha",
+    "op": "graphemes",
+    "min_ucd": "15.1",
+    "payload_hex": "e0a495e0a58de0a4b7",
+    "expected": "ok"
+  },
+  {
+    "case_id": "rfc3629-reject-overlong-2byte-nul",
+    "op": "nfc",
+    "min_ucd": "14.0",
+    "payload_hex": "c080",
+    "expected": "reject"
+  },
+  {
+    "case_id": "rfc3629-reject-utf16-surrogate-ed-a0-80",
+    "op": "graphemes",
+    "min_ucd": "14.0",
+    "payload_hex": "eda080",
+    "expected": "reject"
+  },
+  {
+    "case_id": "rfc3629-reject-above-u10ffff",
+    "op": "nfc",
+    "min_ucd": "14.0",
+    "payload_hex": "f4908080",
+    "expected": "reject"
+  },
+  {
+    "case_id": "rfc3629-scalar-reject-surrogate-d800",
+    "op": "scalar_utf8",
+    "min_ucd": "14.0",
+    "arg1": "55296",
+    "payload_hex": "",
+    "expected": "reject"
+  },
+  {
+    "case_id": "rfc3629-scalar-valid-max-10ffff",
+    "op": "scalar_utf8",
+    "min_ucd": "14.0",
+    "arg1": "1114111",
+    "payload_hex": "",
+    "expected": "ok"
+  }
+]
