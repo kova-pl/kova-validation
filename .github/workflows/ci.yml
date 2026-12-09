@@ -56,3 +56,6 @@ jobs:
 
       - name: Audit VLD-S01 stdlib & ecosystem target matrix against installed SDK
         run: python3 -m vld audit-targets
+
+      - name: Evaluate VLD-S17 three-pilot mutation score & frozen regressions
+        run: python3 -m vld evaluate-pilots --seed 42 --budget 20 --use-node

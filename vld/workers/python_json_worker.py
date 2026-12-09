@@ -83,7 +83,7 @@ def main() -> int:
     parser.add_argument(
         "--fault-mode",
         default="none",
-        choices=("none", "crash", "hang", "bad_frame", "wrong_value", "stateful_leak"),
+        choices=("none", "crash", "hang", "bad_frame", "wrong_value", "stateful_leak", "accept_invalid"),
     )
     args = parser.parse_args()
 
@@ -136,6 +136,9 @@ def main() -> int:
                 continue
 
             ok, body = _eval_json_stdlib(frame.payload)
+            if not ok and args.fault_mode == "accept_invalid":
+                ok = True
+                body = json.dumps({"status": "ok", "value": None, "duplicate_keys_seen": False, "numeric_lexemes": []}).encode("utf-8")
             msg_type = MSG_EXEC_RESULT if ok else MSG_ERROR
             stdout.write(Frame(msg_type, frame.req_id, body).encode())
             stdout.flush()

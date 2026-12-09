@@ -1,15 +1,43 @@
 # kova-validation
 
-Independent black-box semantic conformance, held-out anti-leakage oracle, and toolchain capability probe repository for [Kova](https://github.com/kova-pl/kova) (`KOV-1067`–`KOV-1069`, `KOV-1260` / `PSC-04`).
+Independent black-box semantic conformance, differential fuzzing, held-out anti-leakage oracle, and toolchain capability probe repository for [Kova](https://github.com/kova-pl/kova).
 
-## Governance & Branch Layout
+## Architecture & Milestones
 
-- `main`: Minimal dual-repository root boundary (`ADR-0001`). Production validation gates land on `main` only after `KOV-1307` (`PSC-06`) item-by-item sign-off.
-- `exp/vld-f01-f03-psc04-oracle-v1`: Isolated experimental validation foundation implementing:
-  - **`VLD-F01` (`KOV-1067`)**: Dual-repository physical isolation ADR and SHA-256 immutable corpus tree lock (`adr/ADR-0001-dual-repo-blackbox-oracle.md`).
-  - **`VLD-F02` (`KOV-1068`)**: Case Model v1, 5-state Outcome Contract (`Pass | CompileReject | RuntimeTrap | Unsupported | Inconclusive`), and `D3` structured diagnostic completeness check (`vld/case_model.py`, `schemas/`).
-  - **`VLD-F03` (`KOV-1069`)**: Toolchain artifact SHA-256 verification, capability probing, and isolated cache/environment lock (`vld/toolchain_probe.py`, `locks/toolchain-baseline.v1.json`).
-  - **`PSC-04` (`KOV-1260`)**: Shared benchmark admission gates, public vs. held-out anti-leakage verification, and SWM read-only worker scheduling protocol (`vld/psc04_scheduler.py`, `contracts/psc04-benchmark-admission-swm-protocol.v1.md`, `suites/`).
+- **Dual-Repository Black-Box Boundary (`ADR-0001`, `VLD-F01`..`VLD-F03`, `PSC-04`)**:
+  - Physical repository isolation consuming published `kova-pl/setup-kova@main` binary releases without modifying core compiler/runtime internals.
+  - Frozen Case Model v1, 5-state Outcome Contract (`Pass | CompileReject | RuntimeTrap | Unsupported | Inconclusive`), `D3` diagnostic completeness checks, toolchain SHA-256 verification, and isolated `KOVA_CACHE_NAMESPACE` execution locks (`schemas/`, `locks/`).
+- **V1 Execution Core & Tamper-Evident Receipts (`VLD-F04`..`VLD-F11`, `ADR-0002`)**:
+  - Length-prefixed isolated worker protocol (`vld/worker.py`) with separated cold-start handshake and per-case request timeouts.
+  - Multi-oracle registry & version locks (`vld/oracle.py`), structural/trace/roundtrip comparators with fail-closed `disputed` arbitration (`vld/comparator.py`), `SplitMix64` + `DecisionLog` generators (`vld/generator.py`), SHA-256 CAS corpus store (`vld/corpus.py`), `ddmin` failure minimizer & `FailureBundle` replay (`vld/replay.py`).
+  - Coverage-guided fuzz engine & ELF64 section-header instrumentation probe (`vld/coverage_eval.py`, `adr/ADR-0002-coverage-guided-fuzz-engine-evaluation.md`) and SHA-256 hash-chained `ExecutionReceipt` (`vld/receipt.py`).
+- **Stdlib Target Matrix & V1 Differential Pilots (`VLD-S01`..`VLD-S04`, `VLD-S17`)**:
+  - `manifests/stdlib_target_matrix.v1.json`: Machine-readable specification & independent-oracle audit covering 100% of installed Kova `std/*` and `x/*` packages plus external ecosystem TCK boundaries (`driver-tck`, `ui`, `benchmarks`).
+  - `json_pilot` (`VLD-S02`): 4-oracle RFC 8259 + RFC 7493 I-JSON duplicate-key differential suite (`kova-std-json`, pure-Python strict parser, CPython `json`, Node.js V8 `JSON`).
+  - `collections_pilot` (`VLD-S03`): 4-oracle `HashMap` / `BTreeMap` / `RingBuf` state-machine operation-sequence differential suite with trace `ddmin`.
+  - `compress_pilot` (`VLD-S04`): 4-oracle `deflate` / `zlib` / `gzip` bidirectional bitstream interoperability, decompression bomb quota, and archive path-traversal confinement suite.
+
+## CLI Quick Reference
+
+```bash
+# Run full unit & integration test suite
+python3 -m unittest discover -s tests -v
+
+# Probe installed Kova toolchain & validate typed case schema fixtures
+python3 -m vld probe --channel nightly --require-kova
+python3 -m vld validate-fixtures
+
+# Execute corpus & deterministic fuzzing with tamper-evident execution receipts
+python3 -m vld run --suite json_pilot --use-node --receipt-out /tmp/json-receipt.json
+python3 -m vld verify-receipt --receipt /tmp/json-receipt.json
+python3 -m vld fuzz --suite collections_pilot --seed 42 --budget 50 --use-node
+python3 -m vld run --suite compress_pilot --use-node
+
+# Single-input multi-oracle comparison, FailureBundle replay, SDK matrix audit & 3-pilot mutation evaluation
+python3 -m vld compare --suite json_pilot --input '{"a": 1}'
+python3 -m vld audit-targets
+python3 -m vld evaluate-pilots --seed 42 --budget 20 --use-node
+```
 
 ## License
 
