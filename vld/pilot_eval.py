@@ -8,6 +8,8 @@ from pathlib import Path
 from typing import Any
 
 from vld.replay import (
+    FAILURE_BUNDLE_SCHEMA,
+    FailureBundle,
     compute_failure_signature,
     load_failure_bundle,
     write_failure_bundle,
@@ -140,6 +142,35 @@ def evaluate_three_pilots(
                 }
             )
 
+    frozen_regs = load_frozen_regressions(
+        repo_root / "suites" / "regressions" / "v1_frozen_pilot_regressions.json"
+    )
+    frozen_passed = 0
+    for reg_entry in frozen_regs:
+        r_suite = reg_entry["suite"]
+        _, replay_fn = runners[r_suite]
+        active_oracles = tuple(suite_summaries[r_suite]["oracles_used"])
+        synthetic_bundle = FailureBundle(
+            schema_version=FAILURE_BUNDLE_SCHEMA,
+            bundle_id=reg_entry["regression_id"],
+            suite=r_suite,
+            case_id=reg_entry["regression_id"],
+            signature="frozen_regression_baseline",
+            verdict="match",
+            outcome="ok",
+            reason="frozen_regression_check",
+            input_hex=reg_entry["input_hex"],
+            seed=None,
+            decision_log=(),
+            contract_id=reg_entry["contract_id"],
+            toolchain_digest=None,
+            oracles=active_oracles,
+            replay_command="python3 -m vld replay --bundle <bundle_path>",
+        )
+        reg_verdict = replay_fn(repo_root, synthetic_bundle, fault_mode="none", kova_binary=kova_binary)
+        if reg_verdict.verdict == "match":
+            frozen_passed += 1
+
     total_mutants = len(MUTANT_MATRIX)
     mutation_score = killed_count / total_mutants if total_mutants else 0.0
     repro_rate = reproduced_count / killed_count if killed_count else 0.0
@@ -149,6 +180,7 @@ def evaluate_three_pilots(
         total_false_positives == 0
         and killed_count == total_mutants
         and reproduced_count == total_mutants
+        and frozen_passed == len(frozen_regs)
     )
 
     return {
@@ -165,6 +197,8 @@ def evaluate_three_pilots(
             "mutation_score": round(mutation_score, 4),
             "unique_failure_signatures": len(unique_signatures),
             "minimized_reproduction_rate": round(repro_rate, 4),
+            "frozen_regressions_total": len(frozen_regs),
+            "frozen_regressions_passed": frozen_passed,
         },
         "suites": suite_summaries,
         "mutants": mutant_results,

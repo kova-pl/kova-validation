@@ -7,6 +7,7 @@ import shutil
 import unittest
 from pathlib import Path
 
+from vld.cli import main as vld_main
 from vld.oracle import resolve_kova_binary
 from vld.pilot_eval import evaluate_three_pilots, load_frozen_regressions
 
@@ -33,6 +34,25 @@ class TestS17PilotMutationEval(unittest.TestCase):
         self.assertEqual(suites, {"json_pilot", "collections_pilot", "compress_pilot"})
         self.assertGreaterEqual(len(regs), 6)
 
+    def test_cli_compare_supports_all_three_pilot_suites(self) -> None:
+        regs = load_frozen_regressions(
+            REPO_ROOT / "suites" / "regressions" / "v1_frozen_pilot_regressions.json"
+        )
+        for reg in regs:
+            rc = vld_main(["compare", "--suite", reg["suite"], "--input-hex", reg["input_hex"]])
+            self.assertEqual(rc, 0, f"vld compare failed on {reg['regression_id']}")
+        rc_conflict = vld_main(
+            [
+                "compare",
+                "--suite",
+                "collections_pilot",
+                "--input-hex",
+                regs[2]["input_hex"],
+                "--inject-oracle-conflict",
+            ]
+        )
+        self.assertEqual(rc_conflict, 2)
+
     def test_three_pilots_achieve_zero_false_positives_and_100pct_mutation_kill_and_replay(self) -> None:
         kova_bin = _find_optional_kova_bin()
         report = evaluate_three_pilots(
@@ -50,6 +70,7 @@ class TestS17PilotMutationEval(unittest.TestCase):
         self.assertEqual(metrics["mutants_killed"], 6)
         self.assertEqual(metrics["mutation_score"], 1.0)
         self.assertEqual(metrics["minimized_reproduction_rate"], 1.0)
+        self.assertEqual(metrics["frozen_regressions_passed"], metrics["frozen_regressions_total"])
         self.assertGreaterEqual(metrics["unique_failure_signatures"], 3)
 
 

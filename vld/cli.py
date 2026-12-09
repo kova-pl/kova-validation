@@ -17,10 +17,14 @@ from vld.receipt import (
 )
 from vld.replay import compute_failure_signature, load_failure_bundle, write_failure_bundle
 from vld.suites.collections_pilot import (
+    build_collections_registry,
+    eval_pure_collections_trace,
     replay_collections_failure_bundle,
     run_collections_pilot,
 )
 from vld.suites.compress_pilot import (
+    _evaluate_single_compress_request,
+    build_compress_registry,
     replay_compress_failure_bundle,
     run_compress_pilot,
 )
@@ -176,53 +180,110 @@ def cmd_verify_receipt(args: argparse.Namespace) -> int:
 def cmd_compare(args: argparse.Namespace) -> int:
     raw = bytes.fromhex(args.input_hex) if args.input_hex else args.input.encode("utf-8")
     kova_bin = Path(args.toolchain) if args.toolchain else None
-    reg = build_default_json_registry(REPO_ROOT, kova_binary=kova_bin)
-    target_id = (
-        ("kova-std-json" if reg.has("kova-std-json") else "python-stdlib-json")
-        if args.target == "auto"
-        else args.target
+    desc, _ = resolve_build_descriptor(
+        channel="nightly", kova_binary=kova_bin, repo_root=REPO_ROOT, require_binary=False
     )
-    target_desc = reg.get(target_id)
-    assert target_desc.command is not None
+    resolved_kova = Path(desc.binary_path) if desc.binary_path else kova_bin
 
-    strict_dup = target_id == "kova-std-json"
-    ref_obs = eval_pure_rfc8259(raw, reject_duplicate_keys=strict_dup)
-    refs = [ref_obs]
-    if args.inject_oracle_conflict:
-        refs.append(
-            Observation(
-                oracle_id="mock-conflicting-oracle",
-                outcome="reject" if ref_obs.outcome == "ok" else "ok",
-                value="__CONFLICT__",
-                error_category="synthetic_conflict",
-            )
+    if args.suite == "json_pilot":
+        reg = build_default_json_registry(REPO_ROOT, kova_binary=resolved_kova)
+        target_id = (
+            ("kova-std-json" if reg.has("kova-std-json") else "python-stdlib-json")
+            if args.target == "auto"
+            else args.target
         )
+        target_desc = reg.get(target_id)
+        assert target_desc.command is not None
+        strict_dup = target_id == "kova-std-json"
+        ref_obs = eval_pure_rfc8259(raw, reject_duplicate_keys=strict_dup)
+        refs = [ref_obs]
+        if args.inject_oracle_conflict:
+            refs.append(
+                Observation(
+                    oracle_id="mock-conflicting-oracle",
+                    outcome="reject" if ref_obs.outcome == "ok" else "ok",
+                    value="__CONFLICT__",
+                    error_category="synthetic_conflict",
+                )
+            )
+        client = IsolatedWorkerClient(target_desc.command, mode="batch", timeout_s=2.0, startup_timeout_s=25.0)
+        try:
+            target_obs = execute_json_worker(client, target_id, raw)
+        finally:
+            client.close()
+        verdict = arbitrate_oracles(
+            target_obs,
+            refs,
+            mode="typed_structural",
+            allowed_differences=("ignore_numeric_lexeme",),
+        )
+        ref_ids = [r.oracle_id for r in refs]
+    elif args.suite == "collections_pilot":
+        reg = build_collections_registry(REPO_ROOT, kova_binary=resolved_kova)
+        target_id = (
+            ("kova-std-collections" if reg.has("kova-std-collections") else "python-stdlib-collections")
+            if args.target == "auto"
+            else args.target
+        )
+        target_desc = reg.get(target_id)
+        assert target_desc.command is not None
+        ref_obs = eval_pure_collections_trace(raw)
+        refs = [ref_obs]
+        if args.inject_oracle_conflict:
+            refs.append(
+                Observation(
+                    oracle_id="mock-conflicting-oracle",
+                    outcome="reject" if ref_obs.outcome == "ok" else "ok",
+                    value="__CONFLICT__",
+                    error_category="synthetic_conflict",
+                )
+            )
+        client = IsolatedWorkerClient(target_desc.command, mode="batch", timeout_s=2.0, startup_timeout_s=25.0)
+        try:
+            target_obs = execute_json_worker(client, target_id, raw)
+        finally:
+            client.close()
+        verdict = arbitrate_oracles(target_obs, refs, mode="trace_equivalence")
+        ref_ids = [r.oracle_id for r in refs]
+    elif args.suite == "compress_pilot":
+        reg = build_compress_registry(REPO_ROOT, kova_binary=resolved_kova)
+        target_id = (
+            ("kova-std-compress" if reg.has("kova-std-compress") else "python-stdlib-compress")
+            if args.target == "auto"
+            else args.target
+        )
+        target_desc = reg.get(target_id)
+        assert target_desc.command is not None
+        client = IsolatedWorkerClient(target_desc.command, mode="batch", timeout_s=2.0, startup_timeout_s=25.0)
+        try:
+            verdict = _evaluate_single_compress_request(
+                raw, target_client=client, target_oracle_id=target_id
+            )
+        finally:
+            client.close()
+        if args.inject_oracle_conflict:
+            verdict = arbitrate_oracles(
+                Observation(target_id, "ok", value=b""),
+                [
+                    Observation("inproc-zlib-reference", "ok", value=b""),
+                    Observation("mock-conflicting-oracle", "reject", error_category="synthetic_conflict"),
+                ],
+                mode="roundtrip_interop",
+            )
+        ref_ids = ["inproc-zlib-reference"]
+    else:
+        print(json.dumps({"status": "error", "error": f"unsupported suite: {args.suite}"}, indent=2))
+        return 2
 
-    client = IsolatedWorkerClient(target_desc.command, mode="batch", timeout_s=2.0, startup_timeout_s=25.0)
-    try:
-        target_obs = execute_json_worker(client, target_id, raw)
-    finally:
-        client.close()
-
-    verdict = arbitrate_oracles(
-        target_obs,
-        refs,
-        mode="typed_structural",
-        allowed_differences=("ignore_numeric_lexeme",),
-    )
     print(
         json.dumps(
             {
+                "suite": args.suite,
                 "target_oracle": target_id,
                 "verdict": verdict.verdict,
                 "outcome": verdict.outcome,
                 "reason": verdict.reason,
-                "target_observation": {
-                    "outcome": target_obs.outcome,
-                    "value": target_obs.value,
-                    "error_category": target_obs.error_category,
-                },
-                "reference_oracles": [r.oracle_id for r in refs],
+                "reference_oracles": ref_ids,
             },
             indent=2,
             ensure_ascii=False,
@@ -337,6 +398,7 @@ def build_parser() -> argparse.ArgumentParser:
         p.set_defaults(func=lambda a, m=mode: cmd_run_or_fuzz(a, mode=m))
 
     p_cmp = sub.add_parser("compare", help="Run multi-oracle differential comparison for a single input")
+    p_cmp.add_argument("--suite", default="json_pilot")
     p_cmp.add_argument("--input", default="{}")
     p_cmp.add_argument("--input-hex", default=None)
     p_cmp.add_argument("--target", default="auto")
