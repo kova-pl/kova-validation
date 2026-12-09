@@ -95,3 +95,9 @@ jobs:
           python3 -m vld run --suite url_path --use-node --receipt-out /tmp/urlpath-receipt.json
           python3 -m vld verify-receipt --receipt /tmp/urlpath-receipt.json
           python3 -m vld fuzz --suite url_path --seed 42 --budget 35 --use-node
+
+      - name: Run RFC 3339 Civil Time, Pinned TZif v2 & SemVer 2.0.0 P1 suite (VLD-S11)
+        run: |
+          python3 -m vld run --suite time_semver --use-node --receipt-out /tmp/timesemver-receipt.json
+          python3 -m vld verify-receipt --receipt /tmp/timesemver-receipt.json
+          python3 -m vld fuzz --suite time_semver --seed 42 --budget 35 --use-node

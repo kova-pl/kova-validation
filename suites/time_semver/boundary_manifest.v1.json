@@ -1,0 +1,42 @@
+{
+  "schema_version": "kova.vld.time_semver_boundary.v1",
+  "ticket": "KOV-1103",
+  "suite": "time_semver",
+  "pinned_tzdb": {
+    "tzdb_version": "2024a-pinned-fixture",
+    "zone": "America/New_York",
+    "posix_footer": "EST5EDT,M3.2.0,M11.1.0",
+    "ambient_clock_and_host_tz_isolated": true,
+    "covered_phenomena": [
+      "Gregorian 400-year leap-year cycle (2000-02-29, 2024-02-29 valid; 1900-02-29, 2023-02-29 rejected)",
+      "RFC 3339 nanosecond carry across negative Unix epoch (1969-12-31T23:59:59.999999999Z <-> 1970-01-01T00:00:00Z)",
+      "RFC 3339 §4.3 '-00:00' unknown local offset rejected on Timestamp conversion (UnknownOffset)",
+      "RFC 3339 0001..9999 UTC range bounds & CheckedDuration i64 nanosecond overflow protection",
+      "Pinned TZif v2 Spring DST Gap (2024-03-10T02:30:00 -> Gap), Fall DST Fold (2024-11-03T01:30:00 -> Fold(1730611800, 1730615400)), and far-future POSIX footer rule (2026-03-08T02:30:00 -> Gap)"
+    ]
+  },
+  "semver_dialect_boundaries": {
+    "normative_base": "SemVer 2.0.0 Specification + Kova Interval Range Kernel (std.semver.kernel)",
+    "supported_range_operators": [
+      "=",
+      "<",
+      "<=",
+      ">",
+      ">=",
+      "^",
+      "~",
+      "A - B (hyphen inclusive)",
+      "* / X.* prefix wildcards",
+      "space-separated intersection & '||' union"
+    ],
+    "explicit_unsupported_dialects": [
+      "Ruby/Bundler pessimistic operator ('~> 1.2') -> rejected as InvalidRange",
+      "v-prefixed tags ('v1.2.3') and leading-zero numeric identifiers ('01.2.3', '1.0.0-01') -> rejected per SemVer 2.0.0 §2 & §9",
+      "npm lowercase '1.2.x' / '1.2.X' letter wildcards (only '*' / '1.2.*' / '1.2' prefix forms are in std.semver.kernel)"
+    ]
+  },
+  "upstream_findings": [
+    "VLD-FINDING-2026-003 (KOV-1377): std/time/tzdb/tzdb.keel:1137-1138 uses retired '++' string concatenation ('error[E0920]') in kova 0.4.5-nightly.202612090418; TZif v2 DST gap/fold cases execute against python-datetime-zoneinfo + node-v8-time-semver + semver-2-spec-parser today and automatically activate on kova-std-time-semver once tzdb.keel compiles.",
+    "VLD-FINDING-2026-004 (KOV-1377): std/semver/kernel/version.keel:7 declares '@pure extern \"C\" fn keel_str_slice_cstr' while std.internal.rt omits '@pure' ('error[E0209]'); kova_semver_harness.kova isolates std.semver.kernel in its own binary so full 4-oracle SemVer 2.0.0 differential testing runs natively."
+  ]
+}

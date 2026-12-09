@@ -1,0 +1,168 @@
+[
+  {
+    "case_id": "time-rfc3339-leap-day-2024-with-positive-offset",
+    "expected": "ok",
+    "request": {
+      "op": "rfc3339_add_ns",
+      "input": "2024-02-29T08:00:00.250+08:00",
+      "arg": "750000000"
+    }
+  },
+  {
+    "case_id": "time-rfc3339-century-leap-year-2000-valid",
+    "expected": "ok",
+    "request": {
+      "op": "rfc3339_add_ns",
+      "input": "2000-02-29T23:59:59.999999999Z",
+      "arg": "1"
+    }
+  },
+  {
+    "case_id": "time-rfc3339-pre-epoch-negative-subsec-floor",
+    "expected": "ok",
+    "request": {
+      "op": "rfc3339_add_ns",
+      "input": "1970-01-01T00:00:00Z",
+      "arg": "-1"
+    }
+  },
+  {
+    "case_id": "time-rfc3339-reject-non-leap-1900-feb-29",
+    "expected": "reject",
+    "request": {
+      "op": "rfc3339_add_ns",
+      "input": "1900-02-29T00:00:00Z",
+      "arg": "0"
+    }
+  },
+  {
+    "case_id": "time-rfc3339-reject-unknown-minus-zero-offset",
+    "expected": "reject",
+    "request": {
+      "op": "rfc3339_add_ns",
+      "input": "2024-06-01T12:00:00-00:00",
+      "arg": "0"
+    }
+  },
+  {
+    "case_id": "time-rfc3339-reject-year-10000-overflow-after-add",
+    "expected": "reject",
+    "request": {
+      "op": "rfc3339_add_ns",
+      "input": "9999-12-31T23:59:59Z",
+      "arg": "1000000000"
+    }
+  },
+  {
+    "case_id": "time-checked-duration-mul-i64-overflow-reject",
+    "expected": "reject",
+    "request": {
+      "op": "duration_checked_mul",
+      "input": "5000000000000000000",
+      "arg": "2"
+    }
+  },
+  {
+    "case_id": "time-checked-duration-negative-truncation-toward-zero",
+    "expected": "ok",
+    "request": {
+      "op": "duration_checked_mul",
+      "input": "-750000000",
+      "arg": "3"
+    }
+  },
+  {
+    "case_id": "tzdb-pinned-2024a-ny-spring-dst-gap",
+    "expected": "ok",
+    "request": {
+      "op": "tzdb_resolve_local",
+      "input": "2024-03-10T02:30:00",
+      "arg": "America/New_York"
+    },
+    "blocked_on_kova_by": "KOV-1377"
+  },
+  {
+    "case_id": "tzdb-pinned-2024a-ny-fall-dst-fold",
+    "expected": "ok",
+    "request": {
+      "op": "tzdb_resolve_local",
+      "input": "2024-11-03T01:30:00",
+      "arg": "America/New_York"
+    },
+    "blocked_on_kova_by": "KOV-1377"
+  },
+  {
+    "case_id": "tzdb-pinned-2024a-ny-far-future-posix-footer-gap",
+    "expected": "ok",
+    "request": {
+      "op": "tzdb_resolve_local",
+      "input": "2026-03-08T02:30:00",
+      "arg": "America/New_York"
+    },
+    "blocked_on_kova_by": "KOV-1377"
+  },
+  {
+    "case_id": "tzdb-reject-unknown-iana-zone",
+    "expected": "reject",
+    "request": {
+      "op": "tzdb_resolve_local",
+      "input": "2024-07-04T15:00:00",
+      "arg": "Mars/Olympus_Mons"
+    },
+    "blocked_on_kova_by": "KOV-1377"
+  },
+  {
+    "case_id": "semver-precedence-numeric-vs-alpha-prerelease-and-build-ignore",
+    "expected": "ok",
+    "request": {
+      "op": "semver_compare",
+      "input": "1.0.0-beta.2+sha.abc",
+      "arg": "1.0.0-beta.11+sha.def"
+    }
+  },
+  {
+    "case_id": "semver-precedence-build-metadata-equality",
+    "expected": "ok",
+    "request": {
+      "op": "semver_compare",
+      "input": "2.4.1+build.20261209",
+      "arg": "2.4.1+exp.99"
+    }
+  },
+  {
+    "case_id": "semver-reject-leading-zero-and-v-prefix",
+    "expected": "reject",
+    "request": {
+      "op": "semver_compare",
+      "input": "1.0.0-01",
+      "arg": "1.0.0"
+    }
+  },
+  {
+    "case_id": "semver-range-caret-zero-minor-and-union",
+    "expected": "ok",
+    "request": {
+      "op": "semver_range",
+      "input": "^0.2.3 || >=1.2.0 <1.4.0",
+      "arg": "0.2.2,0.2.3,0.2.9,0.3.0,1.2.5,1.4.0"
+    }
+  },
+  {
+    "case_id": "semver-range-unsatisfiable-disjoint-intersection",
+    "expected": "ok",
+    "request": {
+      "op": "semver_range",
+      "input": ">=2.0.0 <1.5.0",
+      "arg": "1.5.0,2.0.0"
+    }
+  },
+  {
+    "case_id": "semver-range-reject-unsupported-ruby-pessimistic-dialect",
+    "expected": "reject",
+    "request": {
+      "op": "semver_range",
+      "input": "~> 1.2.0",
+      "arg": "1.2.3"
+    }
+  }
+]
