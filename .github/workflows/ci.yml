@@ -159,3 +159,9 @@ jobs:
           python3 -m vld run --suite kovasmith_lifecycle --receipt-out /tmp/kovasmith-life-receipt.json
           python3 -m vld verify-receipt --receipt /tmp/kovasmith-life-receipt.json
           python3 -m vld fuzz --suite kovasmith_lifecycle --seed 42 --budget 5
+
+      - name: Run KovaSmith 5-Backend Native/LLVM/Wasm Differential Matrix (VLD-C07)
+        run: |
+          python3 -m vld run --suite kovasmith_backends --use-node --receipt-out /tmp/kovasmith-backends-receipt.json
+          python3 -m vld verify-receipt --receipt /tmp/kovasmith-backends-receipt.json
+          python3 -m vld fuzz --suite kovasmith_backends --seed 42 --budget 2 --use-node
