@@ -389,12 +389,20 @@
       "tier": "p1",
       "ticket": "KOV-1105",
       "suite": "json_schema",
-      "status": "planned_p1",
+      "status": "active_p1",
       "authoritative_spec": "JSON Schema Draft 2020-12 Official Test Suite (offline local $ref resolver only)",
       "independent_oracles": [
         {
           "id": "json-schema-official-suite",
           "underlying_impl": "json-schema-org-test-suite"
+        },
+        {
+          "id": "python-jsonschema2020-worker",
+          "underlying_impl": "cpython-decimal-draft2020-12"
+        },
+        {
+          "id": "node-jsonschema2020-worker",
+          "underlying_impl": "v8-js-draft2020-12-validator"
         }
       ],
       "shared_impl_risk": "none",
@@ -404,7 +412,10 @@
         "unresolved_local_ref",
         "unsupported_keyword"
       ],
-      "known_divergences": []
+      "known_divergences": [
+        "std.schema.json2020 supports format-annotation by default and deterministically rejects schemas requiring format-assertion vocabulary or legacy Draft-04/07/2019-09 dialects (unsupported never counts as pass).",
+        "Remote $ref resolution is strictly air-gapped via SchemaRegistry.add_at pre-registered local resources."
+      ]
     },
     {
       "package": "std.http",

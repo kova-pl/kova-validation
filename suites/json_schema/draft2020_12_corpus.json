@@ -1,0 +1,166 @@
+[
+  {
+    "case_id": "schema2020-integer-accepts-mathematical-float-1-dot-0",
+    "expected": "ok",
+    "request": {
+      "schema": "{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"integer\"}",
+      "instance": "1.0",
+      "remotes": {}
+    }
+  },
+  {
+    "case_id": "schema2020-exact-decimal-multiple-of-0-dot-1",
+    "expected": "ok",
+    "request": {
+      "schema": "{\"type\":\"number\",\"multipleOf\":0.1,\"minimum\":0,\"exclusiveMaximum\":0.4}",
+      "instance": "0.3",
+      "remotes": {}
+    }
+  },
+  {
+    "case_id": "schema2020-unicode-scalar-min-max-length-and-pattern",
+    "expected": "ok",
+    "request": {
+      "schema": "{\"type\":\"string\",\"minLength\":2,\"maxLength\":3,\"pattern\":\"^[a-z]+$\"}",
+      "instance": "\"ab\"",
+      "remotes": {}
+    }
+  },
+  {
+    "case_id": "schema2020-unicode-multibyte-scalar-count-not-bytes",
+    "expected": "ok",
+    "request": {
+      "schema": "{\"type\":\"string\",\"maxLength\":2}",
+      "instance": "\"αβ\"",
+      "remotes": {}
+    }
+  },
+  {
+    "case_id": "schema2020-prefix-items-and-items-false-tuple-reject",
+    "expected": "ok",
+    "request": {
+      "schema": "{\"type\":\"array\",\"prefixItems\":[{\"type\":\"string\"},{\"type\":\"integer\"}],\"items\":false}",
+      "instance": "[\"kova\", 1, true]",
+      "remotes": {}
+    }
+  },
+  {
+    "case_id": "schema2020-contains-with-min-and-max-contains",
+    "expected": "ok",
+    "request": {
+      "schema": "{\"type\":\"array\",\"contains\":{\"type\":\"integer\",\"minimum\":10},\"minContains\":2,\"maxContains\":3}",
+      "instance": "[1, 12, 5, 20]",
+      "remotes": {}
+    }
+  },
+  {
+    "case_id": "schema2020-unique-items-structural-equality-reject",
+    "expected": "ok",
+    "request": {
+      "schema": "{\"type\":\"array\",\"uniqueItems\":true}",
+      "instance": "[{\"a\":1,\"b\":2},{\"b\":2,\"a\":1}]",
+      "remotes": {}
+    }
+  },
+  {
+    "case_id": "schema2020-allof-with-unevaluated-properties-false-pass",
+    "expected": "ok",
+    "request": {
+      "schema": "{\"allOf\":[{\"properties\":{\"a\":{\"type\":\"integer\"}}},{\"properties\":{\"b\":{\"type\":\"string\"}}}],\"unevaluatedProperties\":false}",
+      "instance": "{\"a\":1,\"b\":\"ok\"}",
+      "remotes": {}
+    }
+  },
+  {
+    "case_id": "schema2020-allof-with-unevaluated-properties-false-reject-extra",
+    "expected": "ok",
+    "request": {
+      "schema": "{\"allOf\":[{\"properties\":{\"a\":{\"type\":\"integer\"}}}],\"unevaluatedProperties\":false}",
+      "instance": "{\"a\":1,\"extra\":true}",
+      "remotes": {}
+    }
+  },
+  {
+    "case_id": "schema2020-if-then-else-and-dependent-required",
+    "expected": "ok",
+    "request": {
+      "schema": "{\"type\":\"object\",\"if\":{\"properties\":{\"mode\":{\"const\":\"tls\"}},\"required\":[\"mode\"]},\"then\":{\"required\":[\"cert\"]},\"else\":{\"required\":[\"port\"]},\"dependentRequired\":{\"cert\":[\"key\"]}}",
+      "instance": "{\"mode\":\"tls\",\"cert\":\"c.pem\"}",
+      "remotes": {}
+    }
+  },
+  {
+    "case_id": "schema2020-oneof-exclusive-match-rejects-both",
+    "expected": "ok",
+    "request": {
+      "schema": "{\"oneOf\":[{\"type\":\"integer\",\"multipleOf\":2},{\"type\":\"integer\",\"multipleOf\":3}]}",
+      "instance": "6",
+      "remotes": {}
+    }
+  },
+  {
+    "case_id": "schema2020-recursive-defs-linked-list-valid",
+    "expected": "ok",
+    "request": {
+      "schema": "{\"$defs\":{\"node\":{\"type\":\"object\",\"properties\":{\"val\":{\"type\":\"integer\"},\"next\":{\"anyOf\":[{\"type\":\"null\"},{\"$ref\":\"#/$defs/node\"}]}},\"required\":[\"val\",\"next\"],\"additionalProperties\":false}},\"$ref\":\"#/$defs/node\"}",
+      "instance": "{\"val\":1,\"next\":{\"val\":2,\"next\":null}}",
+      "remotes": {}
+    }
+  },
+  {
+    "case_id": "schema2020-recursive-defs-linked-list-deep-leaf-invalid",
+    "expected": "ok",
+    "request": {
+      "schema": "{\"$defs\":{\"node\":{\"type\":\"object\",\"properties\":{\"val\":{\"type\":\"integer\"},\"next\":{\"anyOf\":[{\"type\":\"null\"},{\"$ref\":\"#/$defs/node\"}]}},\"required\":[\"val\",\"next\"]}},\"$ref\":\"#/$defs/node\"}",
+      "instance": "{\"val\":1,\"next\":{\"val\":\"bad\",\"next\":null}}",
+      "remotes": {}
+    }
+  },
+  {
+    "case_id": "schema2020-offline-local-resolver-remote-ref-valid",
+    "expected": "ok",
+    "request": {
+      "schema": "{\"type\":\"object\",\"properties\":{\"id\":{\"$ref\":\"https://schemas.kova.local/common/id.json\"}},\"required\":[\"id\"]}",
+      "instance": "{\"id\":\"kov-1105\"}",
+      "remotes": {
+        "https://schemas.kova.local/common/id.json": "{\"$id\":\"https://schemas.kova.local/common/id.json\",\"type\":\"string\",\"pattern\":\"^kov-[0-9]+$\"}"
+      }
+    }
+  },
+  {
+    "case_id": "schema2020-reject-unresolved-unregistered-remote-ref",
+    "expected": "reject",
+    "request": {
+      "schema": "{\"$ref\":\"https://unregistered.kova.local/missing.json\"}",
+      "instance": "{}",
+      "remotes": {}
+    }
+  },
+  {
+    "case_id": "schema2020-reject-direct-infinite-ref-cycle",
+    "expected": "reject",
+    "request": {
+      "schema": "{\"$ref\":\"#\"}",
+      "instance": "1",
+      "remotes": {}
+    }
+  },
+  {
+    "case_id": "schema2020-reject-unsupported-draft07-dialect",
+    "expected": "reject",
+    "request": {
+      "schema": "{\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"type\":\"string\"}",
+      "instance": "\"hello\"",
+      "remotes": {}
+    }
+  },
+  {
+    "case_id": "schema2020-reject-required-format-assertion-vocabulary",
+    "expected": "reject",
+    "request": {
+      "schema": "{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"$vocabulary\":{\"https://json-schema.org/draft/2020-12/vocab/core\":true,\"https://json-schema.org/draft/2020-12/vocab/format-assertion\":true},\"format\":\"email\"}",
+      "instance": "\"not-an-email\"",
+      "remotes": {}
+    }
+  }
+]

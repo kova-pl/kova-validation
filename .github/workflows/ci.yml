@@ -107,3 +107,9 @@ jobs:
           python3 -m vld run --suite csv_toml_yaml --use-node --receipt-out /tmp/csvtomlyaml-receipt.json
           python3 -m vld verify-receipt --receipt /tmp/csvtomlyaml-receipt.json
           python3 -m vld fuzz --suite csv_toml_yaml --seed 42 --budget 35 --use-node
+
+      - name: Run JSON Schema Draft 2020-12 Offline P1 suite (VLD-S13)
+        run: |
+          python3 -m vld run --suite json_schema --use-node --receipt-out /tmp/jsonschema-receipt.json
+          python3 -m vld verify-receipt --receipt /tmp/jsonschema-receipt.json
+          python3 -m vld fuzz --suite json_schema --seed 42 --budget 35 --use-node

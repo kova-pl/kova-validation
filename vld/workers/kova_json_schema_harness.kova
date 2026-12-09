@@ -1,0 +1,56 @@
+//! Black-box Kova std.schema.json2020 offline Draft 2020-12 differential harness (VLD-S13 / KOV-1105).
+//! Avoids co-importing std.encoding (`hex_digit` E0200, KOV-1376) by reading argv directly.
+//! CLI args: <schema_json> <instance_json> [remote_uri_1 remote_schema_1 ...]
+
+package main
+
+import std.schema.json2020.{SchemaRegistry, ValidationLimits}
+
+extern "C" fn keel_argc() -> i64
+extern "C" fn keel_argv(index: i64) -> String
+extern "C" fn keel_exit(code: i64) -> void
+
+fn main() -> void {
+    let argc = unsafe { keel_argc() }
+    if argc < 3 {
+        println("ERR:bad_args")
+        unsafe { keel_exit(2) }
+        return
+    }
+    let schema_json = unsafe { keel_argv(1) } + ""
+    let instance_json = unsafe { keel_argv(2) } + ""
+
+    let mut reg = SchemaRegistry.create()
+    let mut i = 3
+    while i + 1 < argc {
+        let r_uri = unsafe { keel_argv(i) } + ""
+        let r_body = unsafe { keel_argv(i + 1) } + ""
+        let _ = reg.add_at(r_uri, r_body) catch e {
+            reg.destroy()
+            println("ERR:" + e.message())
+            unsafe { keel_exit(1) }
+            return
+        }
+        i += 2
+    }
+
+    let root_uri = reg.add(schema_json) catch e {
+        reg.destroy()
+        println("ERR:" + e.message())
+        unsafe { keel_exit(1) }
+        return
+    }
+
+    let limits = ValidationLimits { max_steps: 50000, max_ref_depth: 32, max_errors: 32 }
+    let report = reg.validate_limited(root_uri, instance_json, limits) catch e {
+        reg.destroy()
+        println("ERR:" + e.message())
+        unsafe { keel_exit(1) }
+        return
+    }
+    let ok = report.is_valid()
+    report.destroy()
+    reg.destroy()
+    println(if ok { "VALID" } else { "INVALID" })
+    unsafe { keel_exit(0) }
+}
