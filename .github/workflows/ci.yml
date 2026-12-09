@@ -36,8 +36,10 @@ jobs:
       - name: Probe installed Kova nightly toolchain (VLD-F03)
         run: python3 -m vld probe --channel nightly --require-kova
 
-      - name: Run JSON differential pilot corpus (VLD-S02)
-        run: python3 -m vld run --suite json_pilot --use-node
+      - name: Run JSON differential pilot corpus & emit execution receipt (VLD-S02 / VLD-F10)
+        run: |
+          python3 -m vld run --suite json_pilot --use-node --receipt-out /tmp/json-corpus-receipt.json
+          python3 -m vld verify-receipt --receipt /tmp/json-corpus-receipt.json
 
       - name: Run deterministic JSON differential fuzzer (VLD-F07 / VLD-S02)
         run: python3 -m vld fuzz --suite json_pilot --seed 42 --budget 50 --use-node

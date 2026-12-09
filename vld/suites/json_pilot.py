@@ -6,7 +6,7 @@ import json
 import math
 import shutil
 import tempfile
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -67,6 +67,8 @@ class PilotRunReport:
     inconclusive: int
     oracles_used: tuple[str, ...]
     failure_bundles: tuple[FailureBundle, ...]
+    case_verdicts: tuple[tuple[str, str, str | None], ...] = ()
+    oracle_lock_manifest: dict[str, Any] = field(default_factory=dict)
 
     def exit_code(self) -> int:
         if self.mismatched > 0:
@@ -102,8 +104,6 @@ def _evaluate_single_json_input(
 ) -> tuple[ComparisonVerdict, Observation, list[Observation]]:
     target_obs = execute_json_worker(target_client, target_oracle_id, raw_bytes)
 
-    # Kova std.json enforces strict RFC 8259 §4 I-JSON duplicate-key rejection;
-    # Python stdlib json follows last-write-wins while flagging duplicate_keys_seen.
     strict_dup = target_oracle_id == "kova-std-json"
     ref_lenient = eval_pure_rfc8259(raw_bytes, reject_duplicate_keys=False)
     ref_primary = (
@@ -130,7 +130,6 @@ def _evaluate_single_json_input(
         allowed_differences=("ignore_numeric_lexeme",),
     )
 
-    # Bidirectional roundtrip invariant on valid non-duplicate-key observations
     if verdict.verdict == "match" and target_obs.outcome == "ok" and not ref_lenient.duplicate_keys_seen:
         serialized = json.dumps(target_obs.value, ensure_ascii=False).encode("utf-8")
         rt_obs = eval_pure_rfc8259(serialized, reject_duplicate_keys=strict_dup)
@@ -216,6 +215,7 @@ def run_json_pilot(
     disputed = 0
     inconclusive = 0
     bundles: list[FailureBundle] = []
+    case_verdicts: list[tuple[str, str, str | None]] = []
 
     try:
         target_client.start()
@@ -227,6 +227,7 @@ def run_json_pilot(
                 py_ref_client=py_ref_client,
                 node_client=node_client,
             )
+            case_verdicts.append((case_id, verdict.verdict, verdict.reason))
             if verdict.verdict == "match":
                 matched += 1
             elif verdict.verdict == "mismatch":
@@ -281,6 +282,8 @@ def run_json_pilot(
         inconclusive=inconclusive,
         oracles_used=tuple(oracles_used),
         failure_bundles=tuple(bundles),
+        case_verdicts=tuple(case_verdicts),
+        oracle_lock_manifest=reg.lock_manifest(),
     )
 
 
