@@ -1,0 +1,244 @@
+//! Black-box Kova std.crypto & std.crypto.ed25519 KAT & Wycheproof negative-vector harness (VLD-S08 / KOV-1094).
+//! CLI args: <root_dir> <op> <arg1_file> <arg2_file> <arg3_file> <arg4_str> <out_file> <err_file>
+
+package main
+
+import std.bytes.{Bytes}
+import std.collections.{Vec}
+import std.crypto.{
+    CryptoErr,
+    blake3_hex_bytes_buf,
+    hkdf_sha256,
+    hmac_sha256_hex_bytes_buf,
+    jwt_sign_hs256,
+    jwt_verify_hs256,
+    open,
+    seal,
+    sha256_hex_bytes_buf,
+}
+import std.crypto.ed25519.{public_key_from_seed, sign, verify}
+import std.fs.{OsFs}
+import std.os.{args, exit}
+
+fn write_err(fs: OsFs, err_file: String, msg: String) -> void {
+    fs.write_all(err_file, msg) catch { return }
+}
+
+fn get_arg(argv: Vec[String], idx: i64) -> String {
+    return match argv.get(idx) {
+        Some(s) => s,
+        None => "",
+    }
+}
+
+fn crypto_err_tag(e: CryptoErr) -> String {
+    return match e {
+        CryptoErr.InvalidArgument => "invalid_argument",
+        CryptoErr.System => "system_error",
+        CryptoErr.BackendUnavailable => "backend_unavailable",
+        CryptoErr.AuthenticationFailed => "auth_tag_mismatch",
+        CryptoErr.InvalidToken => "invalid_token",
+        CryptoErr.UnsupportedAlgorithm => "unsupported_algorithm",
+        CryptoErr.Expired => "expired_token",
+        CryptoErr.NotYetValid => "not_yet_valid",
+    }
+}
+
+fn hex_nib(n: i64) -> String {
+    return match n {
+        0 => "0", 1 => "1", 2 => "2", 3 => "3",
+        4 => "4", 5 => "5", 6 => "6", 7 => "7",
+        8 => "8", 9 => "9", 10 => "a", 11 => "b",
+        12 => "c", 13 => "d", 14 => "e", _ => "f",
+    }
+}
+
+fn bytes_to_hex(b: Bytes) -> String {
+    let mut out = ""
+    let mut i = 0
+    while i < b.len() {
+        let v = builtin.to[i64](b.at(i) ?? 0)
+        out = out + hex_nib(v >> 4) + hex_nib(v & 15)
+        i += 1
+    }
+    return out
+}
+
+fn parse_i64_ascii(s: String) -> Option[i64] {
+    if s.len == 0 { return None }
+    let neg = s[0] == builtin.truncate[u8](45)
+    let mut i: i64 = if neg { 1 } else { 0 }
+    if i >= s.len { return None }
+    let mut acc: i64 = 0
+    while i < s.len {
+        let ch = builtin.to[i64](s[i])
+        if ch < 48 || ch > 57 { return None }
+        acc = acc * 10 + (ch - 48)
+        i += 1
+    }
+    return Some(if neg { -acc } else { acc })
+}
+
+fn main() -> void {
+    let argv = args()
+    if argv.len() < 9 { exit(2); return }
+    let root = get_arg(argv, 1)
+    let op = get_arg(argv, 2)
+    let f1 = get_arg(argv, 3)
+    let f2 = get_arg(argv, 4)
+    let f3 = get_arg(argv, 5)
+    let arg4 = get_arg(argv, 6)
+    let out_file = get_arg(argv, 7)
+    let err_file = get_arg(argv, 8)
+
+    let fs = OsFs.open(root) catch { exit(3); return }
+    let b1 = fs.read_bytes(f1, 65536) catch { write_err(fs, err_file, "io"); exit(1); return }
+    let b2 = fs.read_bytes(f2, 65536) catch { b1.destroy(); write_err(fs, err_file, "io"); exit(1); return }
+    let b3 = fs.read_bytes(f3, 65536) catch { b2.destroy(); b1.destroy(); write_err(fs, err_file, "io"); exit(1); return }
+
+    if op == "sha256" {
+        let h = sha256_hex_bytes_buf(b1)
+        b3.destroy(); b2.destroy(); b1.destroy()
+        fs.write_all(out_file, h) catch { exit(1); return }
+        exit(0); return
+    }
+
+    if op == "blake3" {
+        let h = blake3_hex_bytes_buf(b1)
+        b3.destroy(); b2.destroy(); b1.destroy()
+        fs.write_all(out_file, h) catch { exit(1); return }
+        exit(0); return
+    }
+
+    if op == "hmac_sha256" {
+        let h = hmac_sha256_hex_bytes_buf(b1, b2)
+        b3.destroy(); b2.destroy(); b1.destroy()
+        fs.write_all(out_file, h) catch { exit(1); return }
+        exit(0); return
+    }
+
+    if op == "hkdf_sha256" {
+        let out_len = parse_i64_ascii(arg4) ?? -1
+        let okm = hkdf_sha256(b1, b2, b3, out_len) catch e {
+            b3.destroy(); b2.destroy(); b1.destroy()
+            write_err(fs, err_file, crypto_err_tag(e))
+            exit(1); return
+        }
+        let hx = bytes_to_hex(okm)
+        okm.destroy(); b3.destroy(); b2.destroy(); b1.destroy()
+        fs.write_all(out_file, hx) catch { exit(1); return }
+        exit(0); return
+    }
+
+    if op == "aead_seal" {
+        let plain = fs.read_bytes("f4.bin", 65536) catch {
+            b3.destroy(); b2.destroy(); b1.destroy()
+            write_err(fs, err_file, "io")
+            exit(1); return
+        }
+        let ct = seal(b1, b2, b3, plain) catch e {
+            plain.destroy(); b3.destroy(); b2.destroy(); b1.destroy()
+            write_err(fs, err_file, crypto_err_tag(e))
+            exit(1); return
+        }
+        let hx = bytes_to_hex(ct)
+        ct.destroy(); plain.destroy(); b3.destroy(); b2.destroy(); b1.destroy()
+        fs.write_all(out_file, hx) catch { exit(1); return }
+        exit(0); return
+    }
+
+    if op == "aead_open" {
+        let ct = fs.read_bytes("f4.bin", 65536) catch {
+            b3.destroy(); b2.destroy(); b1.destroy()
+            write_err(fs, err_file, "io")
+            exit(1); return
+        }
+        let pt = open(b1, b2, b3, ct) catch e {
+            ct.destroy(); b3.destroy(); b2.destroy(); b1.destroy()
+            write_err(fs, err_file, crypto_err_tag(e))
+            exit(1); return
+        }
+        let hx = bytes_to_hex(pt)
+        pt.destroy(); ct.destroy(); b3.destroy(); b2.destroy(); b1.destroy()
+        fs.write_all(out_file, hx) catch { exit(1); return }
+        exit(0); return
+    }
+
+    if op == "ed25519_sign" {
+        let pk = public_key_from_seed(b1) catch e {
+            b3.destroy(); b2.destroy(); b1.destroy()
+            write_err(fs, err_file, crypto_err_tag(e))
+            exit(1); return
+        }
+        let sig = sign(b1, b2) catch e {
+            pk.destroy(); b3.destroy(); b2.destroy(); b1.destroy()
+            write_err(fs, err_file, crypto_err_tag(e))
+            exit(1); return
+        }
+        if !verify(pk, b2, sig) {
+            sig.destroy(); pk.destroy(); b3.destroy(); b2.destroy(); b1.destroy()
+            write_err(fs, err_file, "self_verify_failed")
+            exit(1); return
+        }
+        let out_str = bytes_to_hex(pk) + ":" + bytes_to_hex(sig)
+        sig.destroy(); pk.destroy(); b3.destroy(); b2.destroy(); b1.destroy()
+        fs.write_all(out_file, out_str) catch { exit(1); return }
+        exit(0); return
+    }
+
+    if op == "ed25519_verify" {
+        let ok = verify(b1, b2, b3)
+        b3.destroy(); b2.destroy(); b1.destroy()
+        if !ok {
+            write_err(fs, err_file, "invalid_signature")
+            exit(1); return
+        }
+        fs.write_all(out_file, "verified") catch { exit(1); return }
+        exit(0); return
+    }
+
+    if op == "jwt_verify_hs256" {
+        let token = b1.to_str() catch {
+            b3.destroy(); b2.destroy(); b1.destroy()
+            write_err(fs, err_file, "invalid_token")
+            exit(1); return
+        }
+        let secret = b2.to_str() catch {
+            b3.destroy(); b2.destroy(); b1.destroy()
+            write_err(fs, err_file, "invalid_argument")
+            exit(1); return
+        }
+        let now_s = parse_i64_ascii(arg4) ?? 0
+        b3.destroy(); b2.destroy(); b1.destroy()
+        let payload = jwt_verify_hs256(token, secret, now_s) catch e {
+            write_err(fs, err_file, crypto_err_tag(e))
+            exit(1); return
+        }
+        fs.write_all(out_file, payload) catch { exit(1); return }
+        exit(0); return
+    }
+
+    if op == "jwt_sign_hs256" {
+        let payload_json = b1.to_str() catch {
+            b3.destroy(); b2.destroy(); b1.destroy()
+            write_err(fs, err_file, "invalid_token")
+            exit(1); return
+        }
+        let secret = b2.to_str() catch {
+            b3.destroy(); b2.destroy(); b1.destroy()
+            write_err(fs, err_file, "invalid_argument")
+            exit(1); return
+        }
+        b3.destroy(); b2.destroy(); b1.destroy()
+        let tok = jwt_sign_hs256(payload_json, secret) catch e {
+            write_err(fs, err_file, crypto_err_tag(e))
+            exit(1); return
+        }
+        fs.write_all(out_file, tok) catch { exit(1); return }
+        exit(0); return
+    }
+
+    b3.destroy(); b2.destroy(); b1.destroy()
+    write_err(fs, err_file, "unknown_op")
+    exit(1)
+}

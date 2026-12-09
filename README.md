@@ -17,6 +17,11 @@ Independent black-box semantic conformance, differential fuzzing, held-out anti-
   - `collections_pilot` (`VLD-S03`): 4-oracle `HashMap` / `BTreeMap` / `RingBuf` state-machine operation-sequence differential suite with trace `ddmin`.
   - `compress_pilot` (`VLD-S04`): 4-oracle `deflate` / `zlib` / `gzip` bidirectional bitstream interoperability, decompression bomb quota, and archive path-traversal confinement suite.
 
+  - `bytes_encoding_hash` (`VLD-S05`): 4-oracle RFC 4648 (all 10 variants), canonical LEB128/endian, and streaming vs. one-shot CRC-32/CRC-32C/XXH3-64/128 differential suite.
+  - `unicode_text` (`VLD-S06`): 4-oracle UCD 16.0.0 UAX #15 canonical & stream-safe NFC, UAX #29 extended grapheme cluster (including GB9c Indic Conjuncts), and RFC 3629 UTF-8 suite.
+  - `math_ieee754` (`VLD-S07`): 4-oracle IEEE 754-2019 raw `u64` bit-pattern, `totalOrder`, exact fixed-scale `Decimal`, and checked `i64` saturation/GCD suite.
+  - `crypto_wycheproof` (`VLD-S08`): OpenSSL-independent clean-room + OpenSSL cross-checked FIPS 180-4 SHA-256, BLAKE3, RFC 4231 HMAC, RFC 5869 HKDF, RFC 8439 ChaCha20-Poly1305, RFC 8032 Ed25519, JWS HS256, and Project Wycheproof negative-vector suite.
+
 ## CLI Quick Reference
 
 ```bash
