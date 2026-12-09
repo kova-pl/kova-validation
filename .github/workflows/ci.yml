@@ -141,3 +141,9 @@ jobs:
           python3 -m vld run --suite kovasmith_scalar --use-node --receipt-out /tmp/kovasmith-scalar-receipt.json
           python3 -m vld verify-receipt --receipt /tmp/kovasmith-scalar-receipt.json
           python3 -m vld fuzz --suite kovasmith_scalar --seed 42 --budget 10 --use-node
+
+      - name: Run KovaSmith Single-Rule Negative Diagnostic Conformance & Fuzzer (VLD-C04)
+        run: |
+          python3 -m vld run --suite kovasmith_negative --receipt-out /tmp/kovasmith-neg-receipt.json
+          python3 -m vld verify-receipt --receipt /tmp/kovasmith-neg-receipt.json
+          python3 -m vld fuzz --suite kovasmith_negative --seed 42 --budget 12
