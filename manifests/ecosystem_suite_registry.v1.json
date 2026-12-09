@@ -1,0 +1,86 @@
+{
+  "schema_version": "kova.vld.ecosystem_registry.v1",
+  "policy": {
+    "public_sdk_only": true,
+    "no_tck_migration_duplication": true,
+    "forbidden_private_prefixes": [
+      "std.internal",
+      "compiler.",
+      "rt.private",
+      "../kova"
+    ]
+  },
+  "suites": [
+    {
+      "suite_id": "eco.kova_data.sql_wire_pilot",
+      "repository": "kova-pl/data",
+      "pinned_commit_sha": "c2590090e86cc3b6abc276505575f994afc2875a",
+      "artifact_version": "0.4.0",
+      "adapter_version": "1.0.0",
+      "contract_version": "contract.eco.kova_data.sql_quote_bind.v1",
+      "kova_sdk_range": "^0.4.5",
+      "execution_mode": "optional_adapter",
+      "status": "active",
+      "owned_packages": [
+        "x.sql",
+        "x.sqlite",
+        "x.pg",
+        "x.mysql",
+        "x.redis",
+        "x.kafka"
+      ],
+      "regression_owner_repo": "kova-pl/data"
+    },
+    {
+      "suite_id": "eco.driver_tck.wire_interop",
+      "repository": "kova-pl/driver-tck",
+      "pinned_commit_sha": "fcb8e57f76ae5f62eab6f20dedac6a1b1160d185",
+      "artifact_version": "1.0.0",
+      "adapter_version": "1.0.0",
+      "contract_version": "https://keel-driver-tck.dev/schema/report.schema.json#1.0",
+      "kova_sdk_range": "^0.4.5",
+      "execution_mode": "tck_report_ingest",
+      "status": "active",
+      "owned_packages": [
+        "x.pg",
+        "x.redis",
+        "x.mysql",
+        "x.kafka",
+        "x.sqlite",
+        "std.http"
+      ],
+      "regression_owner_repo": "kova-pl/driver-tck"
+    },
+    {
+      "suite_id": "eco.kova_ui.web_cdp_conformance",
+      "repository": "kova-pl/ui",
+      "pinned_commit_sha": "a065e254051674531884372d98a55661f4824034",
+      "artifact_version": "0.4.0",
+      "adapter_version": "1.0.0",
+      "contract_version": "contract.eco.kova_ui.delegated_tck.v1",
+      "kova_sdk_range": "^0.4.5",
+      "execution_mode": "delegated_owner_repo",
+      "status": "active",
+      "owned_packages": [
+        "x.ui",
+        "x.web"
+      ],
+      "regression_owner_repo": "kova-pl/ui"
+    },
+    {
+      "suite_id": "eco.kova_text.workspace_prose",
+      "repository": "kova-pl/text",
+      "pinned_commit_sha": "81d6becf266c4fe713c13cde7888dddd2970483b",
+      "artifact_version": "0.1.0",
+      "adapter_version": "1.0.0",
+      "contract_version": "contract.eco.kova_text.delegated_tck.v1",
+      "kova_sdk_range": "^0.4.5",
+      "execution_mode": "delegated_owner_repo",
+      "status": "active",
+      "owned_packages": [
+        "x.text"
+      ],
+      "regression_owner_repo": "kova-pl/text"
+    }
+  ]
+}

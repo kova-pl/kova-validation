@@ -1,0 +1,119 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kova-pl.github.io/kova-validation/schemas/ecosystem_suite_registration.v1.schema.json",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "policy",
+    "suites"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "kova.vld.ecosystem_registry.v1"
+    },
+    "policy": {
+      "type": "object",
+      "required": [
+        "public_sdk_only",
+        "no_tck_migration_duplication",
+        "forbidden_private_prefixes"
+      ],
+      "properties": {
+        "public_sdk_only": {
+          "const": true
+        },
+        "no_tck_migration_duplication": {
+          "const": true
+        },
+        "forbidden_private_prefixes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "suites": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "suite_id",
+          "repository",
+          "pinned_commit_sha",
+          "artifact_version",
+          "adapter_version",
+          "contract_version",
+          "kova_sdk_range",
+          "execution_mode",
+          "status",
+          "owned_packages",
+          "regression_owner_repo"
+        ],
+        "properties": {
+          "suite_id": {
+            "type": "string",
+            "pattern": "^eco\\.[a-z0-9_.-]+$"
+          },
+          "repository": {
+            "type": "string",
+            "pattern": "^kova-pl/[a-z0-9-]+$"
+          },
+          "pinned_commit_sha": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{40}$"
+          },
+          "artifact_version": {
+            "type": "string",
+            "minLength": 1
+          },
+          "adapter_version": {
+            "type": "string",
+            "minLength": 1
+          },
+          "contract_version": {
+            "type": "string",
+            "minLength": 1
+          },
+          "kova_sdk_range": {
+            "type": "string",
+            "minLength": 1
+          },
+          "execution_mode": {
+            "enum": [
+              "optional_adapter",
+              "tck_report_ingest",
+              "delegated_owner_repo"
+            ]
+          },
+          "status": {
+            "enum": [
+              "active",
+              "revoked"
+            ]
+          },
+          "revocation_reason": {
+            "type": "string",
+            "minLength": 1
+          },
+          "owned_packages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "regression_owner_repo": {
+            "type": "string",
+            "pattern": "^kova-pl/[a-z0-9-]+$"
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

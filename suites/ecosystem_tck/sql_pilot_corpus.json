@@ -1,0 +1,56 @@
+[
+  {
+    "case_id": "eco-sql-quote-ident-embedded-double-quotes",
+    "expected": "ok",
+    "request": {
+      "op": "quote_ident",
+      "sql": "user\"accounts\"v2",
+      "params": []
+    }
+  },
+  {
+    "case_id": "eco-sql-reject-empty-or-nul-identifier",
+    "expected": "reject",
+    "request": {
+      "op": "quote_ident",
+      "sql": "",
+      "params": []
+    }
+  },
+  {
+    "case_id": "eco-sql-positional-bind-ignores-placeholders-inside-literals-and-comments",
+    "expected": "ok",
+    "request": {
+      "op": "bind_positional",
+      "sql": "SELECT '$1' AS lit, id FROM items WHERE tag = $1 AND note != 'it''s $2' AND owner = $2",
+      "params": ["O'Reilly", "kova"]
+    }
+  },
+  {
+    "case_id": "eco-sql-positional-bind-reject-missing-parameter-arity",
+    "expected": "reject",
+    "request": {
+      "op": "bind_positional",
+      "sql": "SELECT * FROM orders WHERE tenant_id = $1 AND status = $3",
+      "params": ["t1", "open"]
+    }
+  },
+  {
+    "case_id": "eco-sql-positional-bind-reject-zero-index-placeholder",
+    "expected": "reject",
+    "request": {
+      "op": "bind_positional",
+      "sql": "SELECT * FROM orders WHERE tenant_id = $0",
+      "params": ["t1"]
+    }
+  },
+  {
+    "case_id": "eco-sql-injection-attempt-safely-escaped-as-single-literal",
+    "expected": "ok",
+    "request": {
+      "op": "bind_positional",
+      "sql": "SELECT id FROM users WHERE username = $1",
+      "params": ["admin' OR '1'='1"]
+    }
+  }
+]

@@ -1,4 +1,4 @@
-"""Unified CLI for kova-validation (VLD-F01..F03, VLD-F10, VLD-F11, VLD-S02..S04)."""
+"""Unified CLI for kova-validation (VLD-F01..F03, VLD-F10, VLD-F11, VLD-S01..S17)."""
 
 from __future__ import annotations
 
@@ -95,6 +95,14 @@ from vld.suites.cache_io_fs import (
     replay_cache_io_fs_failure_bundle,
     run_cache_io_fs_suite,
 )
+from vld.suites.ecosystem_tck import (
+    DEFAULT_PINNED_SDK_VERSION,
+    audit_ecosystem_registry,
+    build_ecosystem_tck_registry,
+    eval_pure_eco_sql_oracle,
+    replay_ecosystem_tck_failure_bundle,
+    run_ecosystem_tck_suite,
+)
 from vld.toolchain_probe import (
     build_isolated_execution_env,
     load_toolchain_lock,
@@ -186,6 +194,7 @@ def cmd_run_or_fuzz(args: argparse.Namespace, *, mode: str) -> int:
         "json_schema": run_json_schema_suite,
         "http_wire": run_http_wire_suite,
         "cache_io_fs": run_cache_io_fs_suite,
+        "ecosystem_tck": run_ecosystem_tck_suite,
     }
     runner = suite_runners.get(args.suite)
     if runner is None:
@@ -619,6 +628,33 @@ def cmd_compare(args: argparse.Namespace) -> int:
             client.close()
         verdict = arbitrate_oracles(target_obs, refs, mode="trace_equivalence")
         ref_ids = [r.oracle_id for r in refs]
+    elif args.suite == "ecosystem_tck":
+        reg = build_ecosystem_tck_registry(REPO_ROOT, kova_binary=resolved_kova)
+        target_id = (
+            ("kova-eco-sql-pilot" if reg.has("kova-eco-sql-pilot") else "python-sqlite3-sql-worker")
+            if args.target == "auto"
+            else args.target
+        )
+        target_desc = reg.get(target_id)
+        assert target_desc.command is not None
+        ref_obs = eval_pure_eco_sql_oracle(raw)
+        refs = [ref_obs]
+        if args.inject_oracle_conflict:
+            refs.append(
+                Observation(
+                    oracle_id="mock-conflicting-oracle",
+                    outcome="reject" if ref_obs.outcome == "ok" else "ok",
+                    value="__CONFLICT__",
+                    error_category="synthetic_conflict",
+                )
+            )
+        client = IsolatedWorkerClient(target_desc.command, mode="batch", timeout_s=3.0, startup_timeout_s=60.0)
+        try:
+            target_obs = execute_json_worker(client, target_id, raw)
+        finally:
+            client.close()
+        verdict = arbitrate_oracles(target_obs, refs, mode="typed_structural")
+        ref_ids = [r.oracle_id for r in refs]
     elif args.suite == "compress_pilot":
         reg = build_compress_registry(REPO_ROOT, kova_binary=resolved_kova)
         target_id = (
@@ -688,6 +724,7 @@ def cmd_replay(args: argparse.Namespace) -> int:
         "json_schema": replay_json_schema_failure_bundle,
         "http_wire": replay_http_wire_failure_bundle,
         "cache_io_fs": replay_cache_io_fs_failure_bundle,
+        "ecosystem_tck": replay_ecosystem_tck_failure_bundle,
     }
     replay_fn = replayers.get(bundle.suite)
     if replay_fn is None:
@@ -729,6 +766,20 @@ def cmd_audit_targets(args: argparse.Namespace) -> int:
     desc, _ = resolve_build_descriptor(channel="nightly", kova_binary=kova_bin, repo_root=REPO_ROOT, require_binary=False)
     sdk_root = Path(desc.binary_path).resolve().parent.parent if desc.binary_path else None
     summary = load_and_audit_target_matrix(Path(args.manifest), kova_sdk_root=sdk_root)
+    print(json.dumps(summary, indent=2, ensure_ascii=False))
+    return 0
+
+
+def cmd_audit_ecosystem(args: argparse.Namespace) -> int:
+    try:
+        summary = audit_ecosystem_registry(
+            REPO_ROOT,
+            manifest_path=Path(args.manifest),
+            sdk_version=args.sdk_version,
+        )
+    except Exception as exc:
+        print(json.dumps({"status": "error", "error": str(exc)}, indent=2, ensure_ascii=False))
+        return 1
     print(json.dumps(summary, indent=2, ensure_ascii=False))
     return 0
 
@@ -805,6 +856,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_aud.add_argument("--manifest", default=str(REPO_ROOT / "manifests" / "stdlib_target_matrix.v1.json"))
     p_aud.add_argument("--toolchain", default=None)
     p_aud.set_defaults(func=cmd_audit_targets)
+
+    p_eco = sub.add_parser(
+        "audit-ecosystem",
+        help="Audit VLD-S16 ecosystem suite registration, public-SDK boundary, and driver-tck report interop",
+    )
+    p_eco.add_argument("--manifest", default=str(REPO_ROOT / "manifests" / "ecosystem_suite_registry.v1.json"))
+    p_eco.add_argument("--sdk-version", default=DEFAULT_PINNED_SDK_VERSION)
+    p_eco.set_defaults(func=cmd_audit_ecosystem)
 
     p_ev = sub.add_parser("evaluate-pilots", help="Run VLD-S17 three-pilot baseline, mutation score & replay evaluation")
     p_ev.add_argument("--seed", type=int, default=42)
