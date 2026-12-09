@@ -1,0 +1,37 @@
+{
+  "schema_version": "kova.vld.kovasmith_negative_conformance.v1",
+  "provenance": "Stage-1 conformance single-rule positive/negative contracts (type, immutability, @unique move, @pure, @no_alloc, @no_suspend, generics, visibility, syntax)",
+  "seed_program": {
+    "schema_version": "kova.vld.kovasmith_program.v1",
+    "program_id": "ks-conformance-seed",
+    "profile": "v1_deterministic_scalar",
+    "fuel_budget": {"max_loop_steps": 32, "max_call_depth": 8, "max_eval_ops": 2048},
+    "entry_fn": "ks_entry",
+    "expected_contract": {"outcome": "Pass", "return_type": "i64"},
+    "functions": [
+      {
+        "name": "ks_entry",
+        "params": [],
+        "return_type": "i64",
+        "effects": {"pure": true, "no_alloc": true, "no_suspend": true},
+        "body": [
+          {"stmt": "let", "name": "a", "type": "i64", "mutable": true, "init": {"kind": "const", "type": "i64", "value": 10}},
+          {"stmt": "let", "name": "b", "type": "i64", "mutable": true, "init": {"kind": "const", "type": "i64", "value": 32}},
+          {"stmt": "assign", "name": "a", "value": {"kind": "binary", "op": "+", "type": "i64", "lhs": {"kind": "var", "name": "a", "type": "i64"}, "rhs": {"kind": "const", "type": "i64", "value": 5}}},
+          {"stmt": "return", "value": {"kind": "binary", "op": "+", "type": "i64", "lhs": {"kind": "var", "name": "a", "type": "i64"}, "rhs": {"kind": "var", "name": "b", "type": "i64"}}}
+        ]
+      }
+    ]
+  },
+  "mutation_categories": [
+    "type_mismatch",
+    "immutability_violation",
+    "move_ownership_violation",
+    "effect_purity_violation",
+    "effect_no_alloc_violation",
+    "no_suspend_violation",
+    "generic_arity_violation",
+    "visibility_violation",
+    "syntax_violation"
+  ]
+}
