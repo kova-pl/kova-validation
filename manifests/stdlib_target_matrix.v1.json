@@ -352,12 +352,20 @@
       "tier": "p1",
       "ticket": "KOV-1104",
       "suite": "csv_toml_yaml",
-      "status": "planned_p1",
+      "status": "active_p1",
       "authoritative_spec": "RFC 4180 (CSV), TOML v1.0.0 Spec (toml-test), YAML 1.2 Core Schema (safe non-executing)",
       "independent_oracles": [
         {
+          "id": "rfc4180-toml1-yaml12-spec",
+          "underlying_impl": "cleanroom-rfc4180-toml1-yaml12-safe-spec"
+        },
+        {
           "id": "python-csv-tomllib",
           "underlying_impl": "cpython-csv-tomllib"
+        },
+        {
+          "id": "node-csv-toml-yaml",
+          "underlying_impl": "v8-js-csv-toml-yaml-parser"
         }
       ],
       "shared_impl_risk": "none",
@@ -367,7 +375,9 @@
         "duplicate_toml_key",
         "alias_expansion_limit"
       ],
-      "known_divergences": []
+      "known_divergences": [
+        "Kova x.yaml strictly implements YAML 1.2 Core Schema (where 'yes'/'no'/'on'/'off' are strings rather than YAML 1.1 booleans), statically forbids all local/external tags ('!tag' / '!!python/...'), rejects duplicate mapping keys and tab indentation, and bounds alias expansions."
+      ]
     },
     {
       "package": "std.schema",

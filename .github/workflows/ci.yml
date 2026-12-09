@@ -11,7 +11,7 @@ on:
 
 jobs:
   validation-v0-v1:
-    name: Validation Foundation, V1 Core, Pilots & P0 Stdlib Suites
+    name: Validation Foundation, V1 Core, Pilots, P0 & P1 Stdlib Suites
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -101,3 +101,9 @@ jobs:
           python3 -m vld run --suite time_semver --use-node --receipt-out /tmp/timesemver-receipt.json
           python3 -m vld verify-receipt --receipt /tmp/timesemver-receipt.json
           python3 -m vld fuzz --suite time_semver --seed 42 --budget 35 --use-node
+
+      - name: Run RFC 4180 CSV, TOML v1.0.0 & Safe YAML 1.2 P1 suite (VLD-S12)
+        run: |
+          python3 -m vld run --suite csv_toml_yaml --use-node --receipt-out /tmp/csvtomlyaml-receipt.json
+          python3 -m vld verify-receipt --receipt /tmp/csvtomlyaml-receipt.json
+          python3 -m vld fuzz --suite csv_toml_yaml --seed 42 --budget 35 --use-node
