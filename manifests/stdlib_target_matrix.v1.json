@@ -426,9 +426,17 @@
       "tier": "p1",
       "ticket": "KOV-1106",
       "suite": "http_wire",
-      "status": "planned_p1",
+      "status": "active_p1",
       "authoritative_spec": "RFC 9110 / RFC 9112 (HTTP/1.1 Message Syntax & Framing, Smuggling Prevention)",
       "independent_oracles": [
+        {
+          "id": "rfc9112-http11-strict-spec",
+          "underlying_impl": "cleanroom-rfc9110-rfc9112-spec"
+        },
+        {
+          "id": "python-http-client-worker",
+          "underlying_impl": "cpython-http-client"
+        },
         {
           "id": "node-llhttp-parser",
           "underlying_impl": "nodejs-llhttp"
@@ -441,7 +449,9 @@
         "invalid_header_token",
         "header_limit_exceeded"
       ],
-      "known_divergences": []
+      "known_divergences": [
+        "std.http strictly rejects conflicting Content-Length + Transfer-Encoding, duplicate Content-Length/Host headers, whitespace before ':', bare LF line endings, and 1xx/204 framing headers per RFC 9110 §6.4.1 & RFC 9112 §6.3."
+      ]
     },
     {
       "package": "std.cache",
