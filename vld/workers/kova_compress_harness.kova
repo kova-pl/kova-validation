@@ -1,0 +1,152 @@
+//! Black-box Kova std.compress roundtrip, cross-impl interop & quota harness (VLD-S04 / KOV-1090).
+//! CLI args: <root_dir> <op: compress|decompress> <codec: deflate|zlib|gzip> <max_out_bytes> <in_file> <out_file> <err_file>
+
+package main
+
+import std.bytes.{Bytes}
+import std.compress.{
+    CompressErr,
+    DecompressLimits,
+    deflate_compress_bytes,
+    deflate_decompress_bytes,
+    gzip_compress_bytes,
+    gzip_decompress_bytes,
+    zlib_compress_bytes,
+    zlib_decompress_bytes,
+}
+import std.collections.{Vec}
+import std.fs.{OsFs}
+import std.os.{args, exit}
+import std.text.{parse_i64}
+
+fn write_err(fs: OsFs, err_file: String, msg: String) -> void {
+    fs.write_all(err_file, msg) catch { return }
+}
+
+fn get_arg(argv: Vec[String], idx: i64) -> String {
+    return match argv.get(idx) {
+        Some(s) => s,
+        None => "",
+    }
+}
+
+fn err_tag(e: CompressErr) -> String {
+    return match e {
+        CompressErr.Malformed => "malformed",
+        CompressErr.Unsupported => "unsupported",
+        CompressErr.ChecksumMismatch => "checksum_mismatch",
+        CompressErr.QuotaExceeded => "quota_exceeded",
+        CompressErr.UnsafePath => "unsafe_path",
+        CompressErr.InvalidText => "invalid_text",
+    }
+}
+
+fn do_compress(codec: String, input: Bytes) -> Result[Bytes, CompressErr] {
+    if codec == "deflate" {
+        return deflate_compress_bytes(input)
+    }
+    if codec == "zlib" {
+        return zlib_compress_bytes(input)
+    }
+    if codec == "gzip" {
+        return gzip_compress_bytes(input)
+    }
+    return Err(CompressErr.Unsupported)
+}
+
+fn do_decompress(codec: String, input: Bytes, max_bytes: i64) -> Result[Bytes, CompressErr] {
+    let limits = DecompressLimits.bounded(max_bytes)
+    if codec == "deflate" {
+        return deflate_decompress_bytes(input, limits)
+    }
+    if codec == "zlib" {
+        return zlib_decompress_bytes(input, limits)
+    }
+    if codec == "gzip" {
+        return gzip_decompress_bytes(input, limits)
+    }
+    return Err(CompressErr.Unsupported)
+}
+
+fn main() -> void {
+    let argv = args()
+    if argv.len() < 8 {
+        exit(2)
+    }
+    let root = get_arg(argv, 1)
+    let op = get_arg(argv, 2)
+    let codec = get_arg(argv, 3)
+    let max_bytes = match parse_i64(get_arg(argv, 4)) {
+        Some(n) => n,
+        None => 1048576,
+    }
+    let in_file = get_arg(argv, 5)
+    let out_file = get_arg(argv, 6)
+    let err_file = get_arg(argv, 7)
+
+    let fs = OsFs.open(root) catch { exit(3); return }
+    let input = fs.read_bytes(in_file, 2097152) catch {
+        write_err(fs, err_file, "io_read")
+        exit(1)
+        return
+    }
+
+    if op == "compress" {
+        let compressed = do_compress(codec, input) catch e {
+            input.destroy()
+            write_err(fs, err_file, err_tag(e))
+            exit(1)
+            return
+        }
+        let check_Limit = if input.len() + 64 > max_bytes { input.len() + 64 } else { max_bytes }
+        let roundtripped = do_decompress(codec, compressed, check_Limit) catch e {
+            compressed.destroy()
+            input.destroy()
+            write_err(fs, err_file, "self_roundtrip_" + err_tag(e))
+            exit(1)
+            return
+        }
+        if !roundtripped.eq(input) {
+            roundtripped.destroy()
+            compressed.destroy()
+            input.destroy()
+            write_err(fs, err_file, "self_roundtrip_mismatch")
+            exit(1)
+            return
+        }
+        roundtripped.destroy()
+        input.destroy()
+        fs.write_bytes_atomic(out_file, compressed) catch {
+            compressed.destroy()
+            write_err(fs, err_file, "io_write")
+            exit(1)
+            return
+        }
+        compressed.destroy()
+        exit(0)
+        return
+    }
+
+    if op == "decompress" {
+        let decoded = do_decompress(codec, input, max_bytes) catch e {
+            input.destroy()
+            write_err(fs, err_file, err_tag(e))
+            exit(1)
+            return
+        }
+        input.destroy()
+        fs.write_bytes_atomic(out_file, decoded) catch {
+            decoded.destroy()
+            write_err(fs, err_file, "io_write")
+            exit(1)
+            return
+        }
+        decoded.destroy()
+        exit(0)
+        return
+    }
+
+    input.destroy()
+    write_err(fs, err_file, "unknown_op")
+    exit(1)
+}

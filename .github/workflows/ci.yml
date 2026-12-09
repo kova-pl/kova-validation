@@ -11,7 +11,7 @@ on:
 
 jobs:
   validation-v0-v1:
-    name: Validation Foundation, V1 Core & Pilots
+    name: Validation Foundation, V1 Core & Pilots (JSON / Collections / Compress)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -36,16 +36,20 @@ jobs:
       - name: Probe installed Kova nightly toolchain (VLD-F03)
         run: python3 -m vld probe --channel nightly --require-kova
 
-      - name: Run JSON differential pilot corpus & emit execution receipt (VLD-S02 / VLD-F10)
+      - name: Run JSON differential pilot corpus & fuzzer (VLD-S02 / VLD-F10)
         run: |
           python3 -m vld run --suite json_pilot --use-node --receipt-out /tmp/json-corpus-receipt.json
           python3 -m vld verify-receipt --receipt /tmp/json-corpus-receipt.json
-
-      - name: Run deterministic JSON differential fuzzer (VLD-F07 / VLD-S02)
-        run: python3 -m vld fuzz --suite json_pilot --seed 42 --budget 50 --use-node
+          python3 -m vld fuzz --suite json_pilot --seed 42 --budget 50 --use-node
 
       - name: Run Collections state-machine differential pilot & fuzzer (VLD-S03)
         run: |
           python3 -m vld run --suite collections_pilot --use-node --receipt-out /tmp/collections-receipt.json
           python3 -m vld verify-receipt --receipt /tmp/collections-receipt.json
           python3 -m vld fuzz --suite collections_pilot --seed 42 --budget 50 --use-node
+
+      - name: Run Compress bidirectional interop differential pilot & fuzzer (VLD-S04)
+        run: |
+          python3 -m vld run --suite compress_pilot --use-node --receipt-out /tmp/compress-receipt.json
+          python3 -m vld verify-receipt --receipt /tmp/compress-receipt.json
+          python3 -m vld fuzz --suite compress_pilot --seed 42 --budget 50 --use-node
