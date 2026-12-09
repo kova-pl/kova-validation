@@ -11,12 +11,11 @@ Independent black-box semantic conformance, differential fuzzing, held-out anti-
   - Length-prefixed isolated worker protocol (`vld/worker.py`) with separated cold-start handshake and per-case request timeouts.
   - Multi-oracle registry & version locks (`vld/oracle.py`), structural/trace/roundtrip comparators with fail-closed `disputed` arbitration (`vld/comparator.py`), `SplitMix64` + `DecisionLog` generators (`vld/generator.py`), SHA-256 CAS corpus store (`vld/corpus.py`), `ddmin` failure minimizer & `FailureBundle` replay (`vld/replay.py`).
   - Coverage-guided fuzz engine & ELF64 section-header instrumentation probe (`vld/coverage_eval.py`, `adr/ADR-0002-coverage-guided-fuzz-engine-evaluation.md`) and SHA-256 hash-chained `ExecutionReceipt` (`vld/receipt.py`).
-- **Stdlib Target Matrix & V1 Differential Pilots (`VLD-S01`..`VLD-S04`, `VLD-S17`)**:
+- **Stdlib Target Matrix, Pilots, P0 & P1 Differential Suites (`VLD-S01`..`VLD-S17`)**:
   - `manifests/stdlib_target_matrix.v1.json`: Machine-readable specification & independent-oracle audit covering 100% of installed Kova `std/*` and `x/*` packages plus external ecosystem TCK boundaries (`driver-tck`, `ui`, `benchmarks`).
   - `json_pilot` (`VLD-S02`): 4-oracle RFC 8259 + RFC 7493 I-JSON duplicate-key differential suite (`kova-std-json`, pure-Python strict parser, CPython `json`, Node.js V8 `JSON`).
   - `collections_pilot` (`VLD-S03`): 4-oracle `HashMap` / `BTreeMap` / `RingBuf` state-machine operation-sequence differential suite with trace `ddmin`.
   - `compress_pilot` (`VLD-S04`): 4-oracle `deflate` / `zlib` / `gzip` bidirectional bitstream interoperability, decompression bomb quota, and archive path-traversal confinement suite.
-
   - `bytes_encoding_hash` (`VLD-S05`): 4-oracle RFC 4648 (all 10 variants), canonical LEB128/endian, and streaming vs. one-shot CRC-32/CRC-32C/XXH3-64/128 differential suite.
   - `unicode_text` (`VLD-S06`): 4-oracle UCD 16.0.0 UAX #15 canonical & stream-safe NFC, UAX #29 extended grapheme cluster (including GB9c Indic Conjuncts), and RFC 3629 UTF-8 suite.
   - `math_ieee754` (`VLD-S07`): 4-oracle IEEE 754-2019 raw `u64` bit-pattern, `totalOrder`, exact fixed-scale `Decimal`, and checked `i64` saturation/GCD suite.
@@ -25,6 +24,10 @@ Independent black-box semantic conformance, differential fuzzing, held-out anti-
   - `url_path` (`VLD-S10`): 4-oracle pure RFC 3986 URL profile (anti-over-normalization) and OS-isolated POSIX / Windows lexical path suite.
   - `time_semver` (`VLD-S11`): 4-oracle RFC 3339 civil time, pinned RFC 8536 TZif v2 DST gap/fold, and SemVer 2.0.0 precedence & interval range suite.
   - `csv_toml_yaml` (`VLD-S12`): 4-oracle RFC 4180 CSV (with spreadsheet formula-injection sanitization), TOML v1.0.0, and safe non-executing YAML 1.2 Core Schema (tag-forbidden, alias-bounded) suite.
+  - `json_schema` (`VLD-S13`): 4-oracle offline JSON Schema Draft 2020-12 validator, keyword support matrix (`suites/json_schema/keyword_support_matrix.v1.json`), local `SchemaRegistry` `$ref` resolution, and fail-closed unknown dialect/vocabulary rejection suite.
+  - `http_wire` (`VLD-S14`): 4-oracle RFC 9112 HTTP/1.1 wire framing, request-smuggling rejection (`CL.TE`, duplicate `Content-Length`/`Host`, bare LF), arbitrary chunk-partition equivalence, and WHATWG SSE event-stream suite (including Node C `llhttp` loopback).
+  - `cache_io_fs` (`VLD-S15`): 4-oracle virtual-clock LRU-TTL `std.cache.Cache`, `std.io` (`MemoryReader`, `LimitedReader`, `MemoryWriter`), and sandboxed `std.fs.OsFs` (`LimitExceeded` & path-traversal confinement) state-machine suite with step-level trace `ddmin`.
+  - `ecosystem_tck` (`VLD-S16`): Ecosystem repository registration manifest (`manifests/ecosystem_suite_registry.v1.json`), public-SDK-only boundary audit, register/revoke lifecycle & SemVer SDK locks, non-duplicative `kova-pl/driver-tck` v1.0 report ingestion & regression owner attribution, and 4-oracle SQL lexical quoting & positional binding pilot (`eco.kova_data.sql_wire_pilot`).
 
 ## CLI Quick Reference
 
@@ -40,11 +43,12 @@ python3 -m vld validate-fixtures
 python3 -m vld run --suite json_pilot --use-node --receipt-out /tmp/json-receipt.json
 python3 -m vld verify-receipt --receipt /tmp/json-receipt.json
 python3 -m vld fuzz --suite collections_pilot --seed 42 --budget 50 --use-node
-python3 -m vld run --suite compress_pilot --use-node
+python3 -m vld run --suite ecosystem_tck --use-node
 
-# Single-input multi-oracle comparison, FailureBundle replay, SDK matrix audit & 3-pilot mutation evaluation
+# Single-input comparison, FailureBundle replay, SDK/ecosystem audits & 3-pilot mutation evaluation
 python3 -m vld compare --suite json_pilot --input '{"a": 1}'
 python3 -m vld audit-targets
+python3 -m vld audit-ecosystem
 python3 -m vld evaluate-pilots --seed 42 --budget 20 --use-node
 ```
 

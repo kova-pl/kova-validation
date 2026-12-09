@@ -125,3 +125,10 @@ jobs:
           python3 -m vld run --suite cache_io_fs --use-node --receipt-out /tmp/cacheiofs-receipt.json
           python3 -m vld verify-receipt --receipt /tmp/cacheiofs-receipt.json
           python3 -m vld fuzz --suite cache_io_fs --seed 42 --budget 35 --use-node
+
+      - name: Audit Ecosystem Suite Registration, Public-SDK Boundary & Driver-TCK Interop (VLD-S16)
+        run: |
+          python3 -m vld audit-ecosystem
+          python3 -m vld run --suite ecosystem_tck --use-node --receipt-out /tmp/ecosystem-receipt.json
+          python3 -m vld verify-receipt --receipt /tmp/ecosystem-receipt.json
+          python3 -m vld fuzz --suite ecosystem_tck --seed 42 --budget 30 --use-node

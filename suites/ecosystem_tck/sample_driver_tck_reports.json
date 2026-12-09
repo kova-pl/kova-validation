@@ -1,0 +1,99 @@
+{
+  "passing_report": {
+    "schema_version": "1.0",
+    "run_id": "tck-20261209-nightly-01",
+    "driver_target": "kova-data",
+    "artifacts_dir": "artifacts/tck-20261209-nightly-01",
+    "exit_code": 0,
+    "summary": {
+      "passed": 2,
+      "failed": 0,
+      "skipped": 1
+    },
+    "scenarios": [
+      {
+        "scenario_id": "pg.scram_sha256_auth",
+        "protocol": "pg",
+        "tier": "l1",
+        "status": "passed",
+        "artifacts": {
+          "wire_log": "pg_scram.wire"
+        }
+      },
+      {
+        "scenario_id": "sqlite.wal_atomic_commit",
+        "protocol": "sqlite",
+        "tier": "l1",
+        "status": "passed",
+        "artifacts": {
+          "trace": "sqlite_wal.json"
+        }
+      },
+      {
+        "scenario_id": "kafka.sasl_oauth_refresh",
+        "protocol": "kafka",
+        "tier": "soak",
+        "status": "skipped",
+        "reason": "soak tier disabled on PR gate",
+        "artifacts": {}
+      }
+    ]
+  },
+  "failing_multi_layer_report": {
+    "schema_version": "1.0",
+    "run_id": "tck-20261209-fault-02",
+    "driver_target": "kova-data",
+    "artifacts_dir": "artifacts/tck-20261209-fault-02",
+    "exit_code": 1,
+    "summary": {
+      "passed": 0,
+      "failed": 3,
+      "skipped": 0
+    },
+    "scenarios": [
+      {
+        "scenario_id": "pg.copy_stream_backpressure",
+        "protocol": "pg",
+        "tier": "l2",
+        "status": "failed",
+        "failure_kind": "protocol_desync",
+        "suspected_layer": "x.pg.copy_writer",
+        "minimal_diff": {
+          "expected": "CopyDone",
+          "actual": "ErrorResponse"
+        },
+        "repro_cmd": "tck run --target kova-data --scenario pg.copy_stream_backpressure",
+        "artifacts": {
+          "pcap": "pg_copy.pcap"
+        }
+      },
+      {
+        "scenario_id": "http.chunked_trailer_eof",
+        "protocol": "http",
+        "tier": "l1",
+        "status": "failed",
+        "failure_kind": "framing_error",
+        "suspected_layer": "std.http.wire",
+        "minimal_diff": {
+          "expected": 200,
+          "actual": 400
+        },
+        "repro_cmd": "tck run --target kova-data --scenario http.chunked_trailer_eof",
+        "artifacts": {}
+      },
+      {
+        "scenario_id": "redis.resp3_push_interleave",
+        "protocol": "redis",
+        "tier": "crosstalk",
+        "status": "failed",
+        "failure_kind": "harness_twin_timeout",
+        "suspected_layer": "wire_twin.resp3_mock",
+        "minimal_diff": {
+          "timeout_ms": 500
+        },
+        "repro_cmd": "tck run --target kova-data --scenario redis.resp3_push_interleave",
+        "artifacts": {}
+      }
+    ]
+  }
+}
