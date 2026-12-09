@@ -6,9 +6,15 @@ import hashlib
 import json
 import os
 import platform
+import shutil
 import subprocess
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+
+VALID_BUILD_CHANNELS = frozenset(
+    {"local", "pr", "main", "nightly", "release", "instrumented"}
+)
 
 
 def compute_sha256_file(path: Path) -> str:
@@ -57,6 +63,145 @@ def build_isolated_execution_env(lock_data: dict[str, Any], branch_slug: str) ->
     return env
 
 
+@dataclass(frozen=True)
+class BuildDescriptor:
+    channel: str
+    digest: str | None
+    commit: str | None
+    target: str
+    backend: str
+    abi: str
+    stdlib: str
+    features: tuple[str, ...] = ()
+    instrumentation: tuple[str, ...] = ()
+    binary_path: str | None = None
+    binary_version: str | None = None
+    validation_sha: str | None = None
+    environment: dict[str, str] = field(default_factory=dict)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "schema_version": "kova.vld.build_descriptor.v1",
+            "channel": self.channel,
+            "digest": self.digest,
+            "commit": self.commit,
+            "target": self.target,
+            "backend": self.backend,
+            "abi": self.abi,
+            "stdlib": self.stdlib,
+            "features": list(self.features),
+            "instrumentation": list(self.instrumentation),
+            "binary_path": self.binary_path,
+            "binary_version": self.binary_version,
+            "validation_sha": self.validation_sha,
+            "environment": dict(self.environment),
+        }
+
+
+def _detect_git_sha(repo_root: Path) -> str | None:
+    try:
+        proc = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            cwd=str(repo_root),
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        if proc.returncode == 0:
+            return proc.stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return None
+
+
+def resolve_build_descriptor(
+    *,
+    channel: str = "nightly",
+    kova_binary: Path | None = None,
+    expected_digest: str | None = None,
+    repo_root: Path | None = None,
+    require_binary: bool = False,
+) -> tuple[BuildDescriptor, dict[str, str]]:
+    """Resolve a live or offline Kova build descriptor with fail-closed digest checking and explicit skip reasons."""
+    if channel not in VALID_BUILD_CHANNELS:
+        raise ValueError(f"unsupported build channel: {channel!r}")
+
+    target = detect_host_platform_key()
+    env_lock = {
+        "os": platform.system(),
+        "machine": platform.machine(),
+        "python": platform.python_version(),
+        "LC_ALL": os.environ.get("LC_ALL", "C"),
+        "TZ": os.environ.get("TZ", "UTC"),
+    }
+    validation_sha = _detect_git_sha(repo_root or Path.cwd())
+
+    resolved_bin: Path | None = kova_binary
+    if resolved_bin is None:
+        found = shutil.which("kova")
+        if found:
+            resolved_bin = Path(found)
+
+    skip_reasons: dict[str, str] = {}
+    if resolved_bin is None or not resolved_bin.is_file():
+        if require_binary:
+            raise FileNotFoundError("kova binary not found (fail-closed)")
+        skip_reasons["native_kova_execution"] = "kova binary not installed in current environment"
+        return (
+            BuildDescriptor(
+                channel=channel,
+                digest=None,
+                commit=None,
+                target=target,
+                backend="unknown",
+                abi="unknown",
+                stdlib="unknown",
+                validation_sha=validation_sha,
+                environment=env_lock,
+            ),
+            skip_reasons,
+        )
+
+    if not os.access(resolved_bin, os.X_OK):
+        raise PermissionError(f"kova binary is not executable: {resolved_bin}")
+
+    digest = compute_sha256_file(resolved_bin)
+    if expected_digest is not None and digest != expected_digest:
+        raise ValueError(
+            f"kova binary SHA-256 mismatch (fail-closed): expected {expected_digest}, got {digest}"
+        )
+
+    proc = subprocess.run(
+        [str(resolved_bin), "--version"],
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(f"kova --version failed (rc={proc.returncode}): {proc.stderr.strip()}")
+
+    version_str = (proc.stdout or proc.stderr).strip()
+    features = ("cli_run", "cli_test", "std.json", "std.collections", "std.compress")
+    return (
+        BuildDescriptor(
+            channel=channel,
+            digest=digest,
+            commit=None,
+            target=target,
+            backend="llvm",
+            abi="native",
+            stdlib="bundled",
+            features=features,
+            instrumentation=("sanitizer",) if channel == "instrumented" else (),
+            binary_path=str(resolved_bin),
+            binary_version=version_str,
+            validation_sha=validation_sha,
+            environment=env_lock,
+        ),
+        skip_reasons,
+    )
+
+
 def probe_toolchain_environment(
     lock_path: Path,
     *,
@@ -81,11 +226,18 @@ def probe_toolchain_environment(
 
     binary_mode = "offline_contract_oracle"
     binary_version: str | None = None
+    binary_sha256: str | None = None
+    skip_reasons: dict[str, str] = {}
     if kova_binary is not None and kova_binary.is_file() and os.access(kova_binary, os.X_OK):
         proc = subprocess.run([str(kova_binary), "--version"], capture_output=True, text=True, timeout=10, env=env)
         if proc.returncode == 0:
             binary_mode = "native_compiler_binary"
             binary_version = proc.stdout.strip()
+            binary_sha256 = compute_sha256_file(kova_binary)
+        else:
+            skip_reasons["native_compiler_binary"] = f"kova --version exited {proc.returncode}"
+    else:
+        skip_reasons["native_compiler_binary"] = "kova binary not provided or not executable"
 
     declared_caps: set[str] = set()
     for caps in lock_data["experimental_branch_capabilities"].values():
@@ -102,6 +254,8 @@ def probe_toolchain_environment(
         "artifact_tarball_verified": artifact_verified,
         "execution_mode": binary_mode,
         "binary_version": binary_version,
+        "binary_sha256": binary_sha256,
         "cache_namespace": env["KOVA_CACHE_NAMESPACE"],
         "available_capabilities": sorted(declared_caps),
+        "skip_reasons": skip_reasons,
     }

@@ -1,0 +1,37 @@
+name: Validation CI
+
+on:
+  push:
+    branches:
+      - main
+      - "feat/**"
+      - "exp/**"
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  validation-v0:
+    name: Validation Foundation & Nightly Probe
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Setup Kova (nightly)
+        uses: kova-pl/setup-kova@main
+        with:
+          channel: nightly
+
+      - name: Run unit tests
+        run: python3 -m unittest discover -s tests -v
+
+      - name: Validate typed case schema fixtures (VLD-F02)
+        run: python3 -m vld validate-fixtures
+
+      - name: Probe installed Kova nightly toolchain (VLD-F03)
+        run: python3 -m vld probe --channel nightly --require-kova
