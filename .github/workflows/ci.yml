@@ -53,3 +53,6 @@ jobs:
           python3 -m vld run --suite compress_pilot --use-node --receipt-out /tmp/compress-receipt.json
           python3 -m vld verify-receipt --receipt /tmp/compress-receipt.json
           python3 -m vld fuzz --suite compress_pilot --seed 42 --budget 50 --use-node
+
+      - name: Audit VLD-S01 stdlib & ecosystem target matrix against installed SDK
+        run: python3 -m vld audit-targets
