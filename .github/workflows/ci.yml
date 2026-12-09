@@ -11,7 +11,7 @@ on:
 
 jobs:
   validation-v0-v1:
-    name: Validation Foundation, V1 Core & JSON Pilot
+    name: Validation Foundation, V1 Core & Pilots
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -43,3 +43,9 @@ jobs:
 
       - name: Run deterministic JSON differential fuzzer (VLD-F07 / VLD-S02)
         run: python3 -m vld fuzz --suite json_pilot --seed 42 --budget 50 --use-node
+
+      - name: Run Collections state-machine differential pilot & fuzzer (VLD-S03)
+        run: |
+          python3 -m vld run --suite collections_pilot --use-node --receipt-out /tmp/collections-receipt.json
+          python3 -m vld verify-receipt --receipt /tmp/collections-receipt.json
+          python3 -m vld fuzz --suite collections_pilot --seed 42 --budget 50 --use-node

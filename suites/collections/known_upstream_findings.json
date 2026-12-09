@@ -1,0 +1,16 @@
+{
+  "schema_version": "kova.vld.upstream_findings.v1",
+  "findings": [
+    {
+      "finding_id": "VLD-FINDING-2026-001",
+      "suite": "collections_pilot",
+      "component": "std.collections.lru.LruCache",
+      "discovered_against_channel": "nightly",
+      "discovered_against_version": "kova 0.4.5-nightly.202612090418",
+      "severity": "compile_error_on_monomorphization",
+      "diagnostic_code": "E0201",
+      "summary": "LruCache[K, V] invokes non-existent `self.index.reset()` on `HashMap[K, i64]` (instead of `self.index.clear()`) at std/collections/lru/lru.keel:174, 202, 310, causing E0201 compile failure upon generic monomorphization.",
+      "reproducer_kova_source": "package main\nimport std.collections.lru.{LruCache}\nfn main() -> void { let mut c = LruCache[String, String].with_capacity(2); let _ = c.put(\"k\", \"v\"); c.clear() }\n"
+    }
+  ]
+}

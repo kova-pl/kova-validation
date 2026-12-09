@@ -1,0 +1,68 @@
+{
+  "schema_version": "kova.vld.collections_corpus.v1",
+  "suite": "collections_pilot",
+  "provenance": "Curated state-machine traces for Kova std.collections (HashMap, BTreeMap, RingBuf)",
+  "license": "Apache-2.0 OR MIT",
+  "cases": [
+    {
+      "case_id": "coll-hashmap-overwrite-and-remove",
+      "validity": "valid",
+      "trace": "KIND\thashmap\t0\ninsert\tk1\tv1\ninsert\tk1\tv2\nget\tk1\ncontains\tk1\nremove\tk1\nget\tk1\nlen"
+    },
+    {
+      "case_id": "coll-hashmap-tombstone-rehash-cycle",
+      "validity": "edge",
+      "trace": "KIND\thashmap\t0\ninsert\tk0\tv0\ninsert\tk1\tv1\ninsert\tk2\tv2\ninsert\tk3\tv3\ninsert\tk4\tv4\ninsert\tk5\tv5\nremove\tk1\nremove\tk3\ninsert\tk6\tv6\ninsert\tk7\tv7\ninsert\tk8\tv8\ninsert\tk9\tv9\ninsert\tk1\tv1_new\nget\tk1\nget\tk3\nget\tk9\nlen"
+    },
+    {
+      "case_id": "coll-hashmap-clear-and-reuse",
+      "validity": "valid",
+      "trace": "KIND\thashmap\t0\ninsert\ta\t1\ninsert\tb\t2\nclear\nlen\nget\ta\ninsert\ta\t3\nget\ta\nlen"
+    },
+    {
+      "case_id": "coll-hashmap-remove-missing",
+      "validity": "edge",
+      "trace": "KIND\thashmap\t0\nremove\tghost\ncontains\tghost\nget\tghost\nlen"
+    },
+    {
+      "case_id": "coll-btreemap-sorted-order-and-bounds",
+      "validity": "valid",
+      "trace": "KIND\tbtreemap\t0\ninsert\td\t4\ninsert\ta\t1\ninsert\tc\t3\ninsert\tb\t2\nfirst_key\nlast_key\nkeys\nlen"
+    },
+    {
+      "case_id": "coll-btreemap-node-split-and-delete",
+      "validity": "edge",
+      "trace": "KIND\tbtreemap\t0\ninsert\tk09\tv9\ninsert\tk01\tv1\ninsert\tk05\tv5\ninsert\tk03\tv3\ninsert\tk07\tv7\ninsert\tk02\tv2\ninsert\tk08\tv8\ninsert\tk04\tv4\ninsert\tk06\tv6\ninsert\tk00\tv0\nkeys\nremove\tk05\nremove\tk00\nremove\tk09\nfirst_key\nlast_key\nkeys\nlen"
+    },
+    {
+      "case_id": "coll-btreemap-empty-queries-and-clear",
+      "validity": "edge",
+      "trace": "KIND\tbtreemap\t0\nfirst_key\nlast_key\nkeys\ninsert\tm\t10\nclear\nfirst_key\nkeys\nlen"
+    },
+    {
+      "case_id": "coll-ringbuf-wraparound-and-overwrite",
+      "validity": "edge",
+      "trace": "KIND\tringbuf\t3\ntry_push_back\ta\ntry_push_back\tb\ntry_push_back\tc\ntry_push_back\td\npop_front\ntry_push_back\td\npush_overwrite\te\npeek_front\npeek_back\npop_front\npop_front\npop_front\npop_front\nlen"
+    },
+    {
+      "case_id": "coll-ringbuf-bidirectional-deque-ops",
+      "validity": "valid",
+      "trace": "KIND\tringbuf\t4\ntry_push_front\tb\ntry_push_front\ta\ntry_push_back\tc\ntry_push_back\td\npeek_front\npeek_back\npop_back\npop_front\nlen\nclear\nlen"
+    },
+    {
+      "case_id": "coll-ringbuf-capacity-one-eviction",
+      "validity": "edge",
+      "trace": "KIND\tringbuf\t1\npush_overwrite\tx\npush_overwrite\ty\npeek_front\npeek_back\npop_back\npop_front\nlen"
+    },
+    {
+      "case_id": "coll-invalid-unknown-kind",
+      "validity": "invalid",
+      "trace": "KIND\tnonsense_map\t0\nlen"
+    },
+    {
+      "case_id": "coll-invalid-ringbuf-zero-capacity",
+      "validity": "invalid",
+      "trace": "KIND\tringbuf\t0\nlen"
+    }
+  ]
+}
