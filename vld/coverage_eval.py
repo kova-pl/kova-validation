@@ -7,11 +7,14 @@ Strictly distinguishes:
 
 Per KOV-1081 acceptance rules:
   - Without real 'edge_feedback' signals, an execution mode MUST NEVER claim to be 'coverage_guided'.
-  - Engine adapters stay replaceable behind a thin C ABI entry (`LLVMFuzzerTestOneInput(data, size)`).
+  - Naive substring scanning on an LLVM-embedding compiler binary is forbidden because LLVM's own
+    SanitizerCoverage pass embeds string literals like '__sanitizer_cov_trace_pc_guard' in .rodata!
+    We parse real ELF64 section headers (`__sancov_*` vs `__llvm_prf_*`) to avoid false positives.
 """
 
 from __future__ import annotations
 
+import struct
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -20,6 +23,8 @@ from typing import Any
 from vld.generator import SplitMix64, generate_json_case
 
 VALID_COVERAGE_SIGNALS = frozenset({"none", "source_coverage", "edge_feedback"})
+_SANCOV_SECTIONS = frozenset({"__sancov_guards", "__sancov_cntrs", "__sancov_pcs", "__sancov_bools"})
+_INSTRPROF_SECTIONS = frozenset({"__llvm_prf_cnts", "__llvm_prf_data", "__llvm_prf_names"})
 
 
 @dataclass(frozen=True)
@@ -71,15 +76,44 @@ DEFAULT_ADAPTER_SPECS: dict[str, FuzzEngineAdapterSpec] = {
 }
 
 
+def extract_elf64_section_names(binary_path: Path) -> set[str]:
+    """Parse ELF64 little-endian section headers to extract real section names without .rodata false positives."""
+    with binary_path.open("rb") as f:
+        ehdr = f.read(64)
+        if len(ehdr) < 64 or ehdr[:4] != b"\x7fELF" or ehdr[4] != 2 or ehdr[5] != 1:
+            raise ValueError("not a 64-bit little-endian ELF binary")
+        e_shoff = struct.unpack_from("<Q", ehdr, 40)[0]
+        e_shentsize, e_shnum, e_shstrndx = struct.unpack_from("<HHH", ehdr, 58)
+        if e_shoff == 0 or e_shnum == 0 or e_shstrndx >= e_shnum or e_shentsize < 64:
+            return set()
+
+        f.seek(e_shoff)
+        sh_raw = f.read(e_shentsize * e_shnum)
+        if len(sh_raw) < e_shentsize * e_shnum:
+            return set()
+
+        str_sh_off = e_shstrndx * e_shentsize
+        shstr_offset, shstr_size = struct.unpack_from("<QQ", sh_raw, str_sh_off + 24)
+        f.seek(shstr_offset)
+        shstrtab = f.read(shstr_size)
+
+        names: set[str] = set()
+        for idx in range(e_shnum):
+            sh_name = struct.unpack_from("<I", sh_raw, idx * e_shentsize)[0]
+            if sh_name < len(shstrtab):
+                end = shstrtab.find(b"\x00", sh_name)
+                raw_name = shstrtab[sh_name:] if end == -1 else shstrtab[sh_name:end]
+                name = raw_name.decode("utf-8", errors="replace")
+                if name:
+                    names.add(name)
+        return names
+
+
 def probe_binary_edge_instrumentation(binary_path: Path) -> dict[str, Any]:
-    """Inspect an ELF/Mach-O binary for real SanitizerCoverage vs LLVM InstrProf symbols."""
-    raw = binary_path.read_bytes()
-    has_sancov = (
-        b"__sanitizer_cov_trace_pc_guard" in raw
-        or b"__sancov_cntrs" in raw
-        or b"LLVMFuzzerTestOneInput" in raw
-    )
-    has_instrprof = b"__llvm_prf_cnts" in raw or b"__llvm_profile_runtime" in raw
+    """Inspect an ELF64 binary's section headers for real SanitizerCoverage vs LLVM InstrProf sections."""
+    sections = extract_elf64_section_names(binary_path)
+    has_sancov = bool(sections & _SANCOV_SECTIONS)
+    has_instrprof = bool(sections & _INSTRPROF_SECTIONS)
     if has_sancov:
         signal = "edge_feedback"
     elif has_instrprof:
@@ -92,14 +126,12 @@ def probe_binary_edge_instrumentation(binary_path: Path) -> dict[str, Any]:
         "has_sanitizer_coverage_edges": has_sancov,
         "has_llvm_instrprof_counters": has_instrprof,
         "can_claim_coverage_guided": signal == "edge_feedback",
+        "matched_sections": sorted(sections & (_SANCOV_SECTIONS | _INSTRPROF_SECTIONS)),
     }
 
 
 def _instrumented_target_with_edges(data: bytes) -> tuple[bool, set[tuple[int, int]]]:
-    """Isolated multi-branch JSON/wire target recording real CFG edge transitions (prev_bb -> cur_bb).
-
-    Contains a deep synthetic fault reachable when an object contains key `"!trigger"` with array `[7, -0]`.
-    """
+    """Isolated multi-branch JSON/wire target recording real CFG edge transitions (prev_bb -> cur_bb)."""
     edges: set[tuple[int, int]] = set()
     prev = 0
 
@@ -136,7 +168,7 @@ def _instrumented_target_with_edges(data: bytes) -> tuple[bool, set[tuple[int, i
         if "[true,false,null]" in s or "[" in s:
             hit(15)
         if '"!trigger":[7,-0]' in s.replace(" ", ""):
-            hit(99)  # Injected deep semantic fault
+            hit(99)
             return True, edges
     elif s.startswith("[") and s.endswith("]"):
         hit(20)
@@ -214,7 +246,6 @@ def run_coverage_engine_evaluation(*, seed: int = 42, budget: int = 120) -> dict
 
     results: list[StrategyBenchmarkMetrics] = []
 
-    # 1. Blind unstructured random bytes (no coverage feedback)
     rng_blind = SplitMix64(seed)
     edges_blind: set[tuple[int, int]] = set()
     faults_blind = 0
@@ -244,7 +275,6 @@ def run_coverage_engine_evaluation(*, seed: int = 42, budget: int = 120) -> dict
         )
     )
 
-    # 2. Black-box grammar + DecisionLog generator (used on uninstrumented nightly SDK artifacts)
     edges_grammar: set[tuple[int, int]] = set()
     faults_grammar = 0
     first_grammar: int | None = None
@@ -272,7 +302,6 @@ def run_coverage_engine_evaluation(*, seed: int = 42, budget: int = 120) -> dict
         )
     )
 
-    # 3. True edge-feedback mutational engine (retains inputs that discover new CFG edge transitions)
     rng_cov = SplitMix64(seed ^ 0xA5A5A5A5A5A5A5A5)
     corpus: list[bytes] = [b"{}", b"[]", b'""', b"0"]
     edges_cov: set[tuple[int, int]] = set()
