@@ -150,7 +150,7 @@
       "tier": "p0",
       "ticket": "KOV-1092",
       "suite": "unicode_text",
-      "status": "planned_p0",
+      "status": "active_p0",
       "authoritative_spec": "Unicode Standard UAX #15 (Normalization), UAX #29 (Text Segmentation), UTF-8 RFC 3629",
       "independent_oracles": [
         {
@@ -160,6 +160,10 @@
         {
           "id": "python-unicodedata",
           "underlying_impl": "cpython-ucd-tables"
+        },
+        {
+          "id": "node-v8-intl-segmenter",
+          "underlying_impl": "icu4c-v8-intl"
         }
       ],
       "shared_impl_risk": "version_skew_requires_pinned_ucd_version",

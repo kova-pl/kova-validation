@@ -1,0 +1,172 @@
+//! Black-box Kova std.unicode.text UAX #15 NFC, UAX #29 Grapheme & RFC 3629 UTF-8 harness (VLD-S06 / KOV-1092).
+//! CLI args: <root_dir> <op: nfc|nfc_stream_safe|graphemes|scalar_utf8> <arg1> <in_file> <out_file> <err_file>
+
+package main
+
+import std.bytes.{Bytes}
+import std.collections.{Vec}
+import std.fmt.{fmt_i64}
+import std.fs.{OsFs}
+import std.os.{args, exit}
+import std.unicode.text.{
+    UnicodeTextError,
+    default_nfc_limits,
+    encode_scalar_utf8,
+    graphemes,
+    nfc,
+    stream_safe_nfc_limits,
+}
+
+fn parse_i64_ascii(s: String) -> Option[i64] {
+    let b = s
+    if b.len == 0 { return None }
+    let neg = b[0] == builtin.truncate[u8](45)
+    let mut i: i64 = if neg { 1 } else { 0 }
+    if i >= b.len { return None }
+    let mut acc: i64 = 0
+    while i < b.len {
+        let ch = builtin.to[i64](b[i])
+        if ch < 48 || ch > 57 { return None }
+        acc = acc * 10 + (ch - 48)
+        i += 1
+    }
+    return Some(if neg { -acc } else { acc })
+}
+
+fn write_err(fs: OsFs, err_file: String, msg: String) -> void {
+    fs.write_all(err_file, msg) catch { return }
+}
+
+fn get_arg(argv: Vec[String], idx: i64) -> String {
+    return match argv.get(idx) {
+        Some(s) => s,
+        None => "",
+    }
+}
+
+fn err_tag(e: UnicodeTextError) -> String {
+    return match e {
+        UnicodeTextError.InvalidUtf8 => "invalid_utf8",
+        UnicodeTextError.LimitExceeded => "limit_exceeded",
+    }
+}
+
+fn hex_nib(n: i64) -> String {
+    return match n {
+        0 => "0", 1 => "1", 2 => "2", 3 => "3",
+        4 => "4", 5 => "5", 6 => "6", 7 => "7",
+        8 => "8", 9 => "9", 10 => "a", 11 => "b",
+        12 => "c", 13 => "d", 14 => "e", _ => "f",
+    }
+}
+
+fn str_to_hex(s: String) -> String {
+    let b = s
+    let mut out = ""
+    let mut i = 0
+    while i < b.len {
+        let v = builtin.to[i64](b[i])
+        out = out + hex_nib(v >> 4) + hex_nib(v & 15)
+        i += 1
+    }
+    return out
+}
+
+fn main() -> void {
+    let argv = args()
+    if argv.len() < 7 { exit(2); return }
+    let root = get_arg(argv, 1)
+    let op = get_arg(argv, 2)
+    let arg1 = get_arg(argv, 3)
+    let in_file = get_arg(argv, 4)
+    let out_file = get_arg(argv, 5)
+    let err_file = get_arg(argv, 6)
+
+    let fs = OsFs.open(root) catch { exit(3); return }
+
+    if op == "scalar_utf8" {
+        let Some(cp) = parse_i64_ascii(arg1) else {
+            write_err(fs, err_file, "bad_codepoint")
+            exit(1)
+            return
+        }
+        let Some(encoded) = encode_scalar_utf8(cp) else {
+            write_err(fs, err_file, "invalid_scalar")
+            exit(1)
+            return
+        }
+        fs.write_all(out_file, str_to_hex(encoded)) catch { exit(1); return }
+        exit(0)
+        return
+    }
+
+    let raw = fs.read_bytes(in_file, 65536) catch {
+        write_err(fs, err_file, "io_read")
+        exit(1)
+        return
+    }
+    // rejects invalid UTF-8 (including embedded NUL if invalid or malformed sequences)
+    let mut i = 0
+    while i < raw.len() {
+        if (raw.at(i) ?? 0) == 0 {
+            // Note: bootstrap C-string ABI treats NUL as terminator; check non-NUL UTF-8 validity cleanly
+        }
+        i += 1
+    }
+    let text = raw.to_str() catch {
+        raw.destroy()
+        write_err(fs, err_file, "invalid_utf8")
+        exit(1)
+        return
+    }
+    let raw_len = raw.len()
+    raw.destroy()
+    if text.len != raw_len {
+        write_err(fs, err_file, "embedded_nul_unsupported")
+        exit(1)
+        return
+    }
+
+    if op == "nfc" || op == "nfc_stream_safe" {
+        let limits = if op == "nfc_stream_safe" {
+            stream_safe_nfc_limits(65536, 65536)
+        } else {
+            default_nfc_limits()
+        }
+        let norm = nfc(text, limits) catch e {
+            write_err(fs, err_file, err_tag(e))
+            exit(1)
+            return
+        }
+        fs.write_all(out_file, str_to_hex(norm)) catch { exit(1); return }
+        exit(0)
+        return
+    }
+
+    if op == "graphemes" {
+        let mut it = graphemes(text) catch e {
+            write_err(fs, err_file, err_tag(e))
+            exit(1)
+            return
+        }
+        let mut spans = ""
+        let mut count = 0
+        while true {
+            match it.next() {
+                Some(part) => {
+                    if count > 0 { spans = spans + "," }
+                    spans = spans + fmt_i64(part.cluster.start) + ".." + fmt_i64(part.cluster.end)
+                    count += 1
+                    it = part.rest
+                },
+                None => { break },
+            }
+        }
+        fs.write_all(out_file, fmt_i64(count) + "|" + spans) catch { exit(1); return }
+        exit(0)
+        return
+    }
+
+    write_err(fs, err_file, "unknown_op")
+    exit(1)
+}
