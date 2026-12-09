@@ -312,26 +312,34 @@
       "tier": "p1",
       "ticket": "KOV-1103",
       "suite": "time_semver",
-      "status": "planned_p1",
+      "status": "active_p1",
       "authoritative_spec": "ISO 8601 / RFC 3339 Civil Time + Pinned IANA TZDB & SemVer 2.0.0 Specification",
       "independent_oracles": [
+        {
+          "id": "semver-2-spec-parser",
+          "underlying_impl": "kova-validation-semver2-ref"
+        },
         {
           "id": "python-datetime-zoneinfo",
           "underlying_impl": "cpython-zoneinfo"
         },
         {
-          "id": "semver-2-spec-parser",
-          "underlying_impl": "kova-validation-semver2-ref"
+          "id": "node-v8-time-semver",
+          "underlying_impl": "v8-date-and-semver2-js"
         }
       ],
-      "shared_impl_risk": "tzdb_version_must_be_pinned",
+      "shared_impl_risk": "mitigated_via_pinned_tzif_v2_fixture_bytes",
       "valid_input_domain": "Leap years, DST gaps/folds, and SemVer 2.0.0 version/range strings",
       "error_categories": [
         "invalid_datetime",
         "ambiguous_dst_time",
         "invalid_semver"
       ],
-      "known_divergences": []
+      "known_divergences": [
+        "RFC 3339 §4.3 '-00:00' unknown local offset is preserved on OffsetDateTime.parse_rfc3339 and deterministically rejected as UnknownOffset on Timestamp.parse_rfc3339.",
+        "std.semver.kernel models ranges as half-open SemVer 2.0.0 precedence intervals [lower, upper) and explicitly rejects non-standard dialects such as Ruby '~>' or 'v'-prefixed tags.",
+        "VLD-FINDING-2026-003/004 (KOV-1377): std/time/tzdb/tzdb.keel:1137-1138 uses retired '++' operator (E0920) and std/semver/kernel/version.keel:7 '@pure keel_str_slice_cstr' collides with std.internal.rt (E0209) in kova 0.4.5-nightly.202612090418."
+      ]
     },
     {
       "package": "std.csv",

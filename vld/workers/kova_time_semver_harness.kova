@@ -1,0 +1,123 @@
+//! Black-box Kova std.time.civil differential harness (VLD-S11 / KOV-1103).
+//! CLI args: <root_dir> <op> <in_file> <arg_file> <out_file> <err_file>
+
+package main
+
+import std.collections.{Vec}
+import std.fmt.{fmt_i64}
+import std.fs.{OsFs}
+import std.os.{args, exit}
+import std.time.civil.{CheckedDuration, CivilTimeErr, Timestamp}
+
+fn write_err(fs: OsFs, err_file: String, msg: String) -> void {
+    fs.write_all(err_file, msg) catch { return }
+}
+
+fn get_arg(argv: Vec[String], idx: i64) -> String {
+    return match argv.get(idx) {
+        Some(s) => s,
+        None => "",
+    }
+}
+
+fn civil_err_tag(e: CivilTimeErr) -> String {
+    return match e {
+        CivilTimeErr.Overflow => "overflow",
+        CivilTimeErr.InvalidSyntax => "invalid_syntax",
+        CivilTimeErr.InvalidDate => "invalid_date",
+        CivilTimeErr.InvalidTime => "invalid_time",
+        CivilTimeErr.InvalidOffset => "invalid_offset",
+        CivilTimeErr.UnknownOffset => "unknown_offset",
+        CivilTimeErr.UtcOutOfRange => "utc_out_of_range",
+    }
+}
+
+fn parse_i64_strict(s: String) -> Option[i64] {
+    let n = s.len
+    if n == 0 { return None }
+    let mut idx = 0
+    let mut neg = false
+    if s[0] == 45 {
+        neg = true
+        idx = 1
+        if n == 1 { return None }
+    } else if s[0] == 43 {
+        idx = 1
+        if n == 1 { return None }
+    }
+    let mut acc: i64 = 0
+    while idx < n {
+        let b = builtin.to[i64](s[idx])
+        if b < 48 || b > 57 { return None }
+        let d = b - 48
+        if neg {
+            let Some(m) = acc.checked_mul(10) else { return None }
+            let Some(next) = m.checked_sub(d) else { return None }
+            acc = next
+        } else {
+            let Some(m) = acc.checked_mul(10) else { return None }
+            let Some(next) = m.checked_add(d) else { return None }
+            acc = next
+        }
+        idx += 1
+    }
+    return Some(acc)
+}
+
+fn main() -> void {
+    let argv = args()
+    if argv.len() < 7 { exit(2); return }
+    let root = get_arg(argv, 1)
+    let op = get_arg(argv, 2)
+    let in_file = get_arg(argv, 3)
+    let arg_file = get_arg(argv, 4)
+    let out_file = get_arg(argv, 5)
+    let err_file = get_arg(argv, 6)
+
+    let fs = OsFs.open(root) catch { exit(3); return }
+    let inp = fs.read_to_string(in_file, 65536) catch { write_err(fs, err_file, "io"); exit(1); return }
+    let arg = fs.read_to_string(arg_file, 65536) catch { write_err(fs, err_file, "io"); exit(1); return }
+
+    if op == "rfc3339_add_ns" {
+        let ts = Timestamp.parse_rfc3339(inp) catch e {
+            write_err(fs, err_file, civil_err_tag(e))
+            exit(1); return
+        }
+        let Some(delta) = parse_i64_strict(arg) else {
+            write_err(fs, err_file, "invalid_delta")
+            exit(1); return
+        }
+        let shifted = ts.add(CheckedDuration.from_ns(delta)) catch e {
+            write_err(fs, err_file, civil_err_tag(e))
+            exit(1); return
+        }
+        let _ = shifted.format_rfc3339() catch e {
+            write_err(fs, err_file, civil_err_tag(e))
+            exit(1); return
+        }
+        let res = fmt_i64(shifted.epoch_s()) + ":" + fmt_i64(builtin.to[i64](shifted.subsec_ns()))
+        fs.write_all(out_file, res) catch { exit(1); return }
+        exit(0); return
+    }
+
+    if op == "duration_checked_mul" {
+        let Some(base_ns) = parse_i64_strict(inp) else {
+            write_err(fs, err_file, "invalid_duration")
+            exit(1); return
+        }
+        let Some(factor) = parse_i64_strict(arg) else {
+            write_err(fs, err_file, "invalid_factor")
+            exit(1); return
+        }
+        let prod = CheckedDuration.from_ns(base_ns).mul(factor) catch e {
+            write_err(fs, err_file, civil_err_tag(e))
+            exit(1); return
+        }
+        let res = fmt_i64(prod.as_ns()) + "|" + fmt_i64(prod.as_ms()) + "|" + fmt_i64(prod.as_secs())
+        fs.write_all(out_file, res) catch { exit(1); return }
+        exit(0); return
+    }
+
+    write_err(fs, err_file, "unknown_op")
+    exit(1)
+}

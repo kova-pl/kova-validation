@@ -1,0 +1,87 @@
+//! Black-box Kova std.semver.kernel differential harness (VLD-S11 / KOV-1103).
+//! Avoids importing std.internal.rt packages so `std.semver.kernel` compiles cleanly (tracking KOV-1377).
+//! CLI args: <op: semver_compare|semver_range> <input> <arg>
+
+package main
+
+import std.semver.kernel.{RangeError, SemVerError, parse_range, parse_version}
+
+extern "C" fn keel_argc() -> i64
+extern "C" fn keel_argv(index: i64) -> String
+extern "C" fn keel_exit(code: i64) -> void
+
+fn cmp_str(c: i64) -> String {
+    if c < 0 { return "-1" }
+    if c > 0 { return "1" }
+    return "0"
+}
+
+fn main() -> void {
+    let argc = unsafe { keel_argc() }
+    if argc < 4 {
+        println("ERR:bad_args")
+        unsafe { keel_exit(2) }
+        return
+    }
+    let op = unsafe { keel_argv(1) } + ""
+    let inp = unsafe { keel_argv(2) } + ""
+    let arg = unsafe { keel_argv(3) } + ""
+
+    if op == "semver_compare" {
+        let v1 = parse_version(inp) catch e {
+            let tag = match e { SemVerError.InvalidVersion => "invalid_semver", SemVerError.Overflow => "semver_overflow" }
+            println("ERR:" + tag)
+            unsafe { keel_exit(1) }
+            return
+        }
+        let v2 = parse_version(arg) catch e {
+            let tag = match e { SemVerError.InvalidVersion => "invalid_semver", SemVerError.Overflow => "semver_overflow" }
+            println("ERR:" + tag)
+            unsafe { keel_exit(1) }
+            return
+        }
+        println(v1.to_string() + "|" + v2.to_string() + "|" + cmp_str(v1.compare(v2)))
+        unsafe { keel_exit(0) }
+        return
+    }
+
+    if op == "semver_range" {
+        let rng = parse_range(inp) catch e {
+            let tag = match e { RangeError.InvalidRange => "invalid_range", RangeError.Overflow => "range_overflow" }
+            println("ERR:" + tag)
+            unsafe { keel_exit(1) }
+            return
+        }
+        let sat = if rng.is_satisfiable() { "true" } else { "false" }
+        let canon = rng.canonical()
+        let mut matches = ""
+        let mut start = 0
+        let n = arg.len
+        let mut first = true
+        while start <= n {
+            let mut end = start
+            while end < n && arg[end] != 44 {
+                end += 1
+            }
+            if end > start {
+                let tok = arg[start..end]
+                let v = parse_version(tok) catch {
+                    println("ERR:invalid_candidate_semver")
+                    unsafe { keel_exit(1) }
+                    return
+                }
+                if !first { matches = matches + "," }
+                matches = matches + (if rng.contains(v) { "1" } else { "0" })
+                first = false
+            }
+            if end == n { break }
+            start = end + 1
+        }
+        println("sat=" + sat + "|canon=" + canon + "|matches=" + matches)
+        unsafe { keel_exit(0) }
+        return
+    }
+
+    println("ERR:unknown_op")
+    unsafe { keel_exit(1) }
+}

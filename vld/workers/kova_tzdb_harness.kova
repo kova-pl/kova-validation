@@ -1,0 +1,108 @@
+//! Black-box Kova std.time.tzdb pinned TZif v2 DST gap/fold differential harness (VLD-S11 / KOV-1103).
+//! CLI args: <root_dir> <tzif_file> <in_file> <zone_file> <out_file> <err_file>
+
+package main
+
+import std.collections.{Vec}
+import std.fmt.{fmt_i64}
+import std.fs.{OsFs}
+import std.os.{args, exit}
+import std.time.tzdb.{CivilDateTime, LocalResolution, TzdbErr, TzifInput, ZoneLink, compile_tzdb}
+
+fn write_err(fs: OsFs, err_file: String, msg: String) -> void {
+    fs.write_all(err_file, msg) catch { return }
+}
+
+fn get_arg(argv: Vec[String], idx: i64) -> String {
+    return match argv.get(idx) {
+        Some(s) => s,
+        None => "",
+    }
+}
+
+fn read_2(s: String, start: i64) -> i64 {
+    let a = builtin.to[i64](s[start]) - 48
+    let b = builtin.to[i64](s[start + 1]) - 48
+    if a < 0 || a > 9 || b < 0 || b > 9 { return -1 }
+    return a * 10 + b
+}
+
+fn read_4(s: String, start: i64) -> i64 {
+    let hi = read_2(s, start)
+    let lo = read_2(s, start + 2)
+    if hi < 0 || lo < 0 { return -1 }
+    return hi * 100 + lo
+}
+
+fn tz_err_tag(e: TzdbErr) -> String {
+    return match e {
+        TzdbErr.UnknownZone => "unknown_zone",
+        TzdbErr.InvalidCivilTime => "invalid_civil_time",
+        TzdbErr.MalformedTzif => "malformed_tzif",
+        _ => "tzdb_error",
+    }
+}
+
+fn main() -> void {
+    let argv = args()
+    if argv.len() < 7 { exit(2); return }
+    let root = get_arg(argv, 1)
+    let tzif_file = get_arg(argv, 2)
+    let in_file = get_arg(argv, 3)
+    let zone_file = get_arg(argv, 4)
+    let out_file = get_arg(argv, 5)
+    let err_file = get_arg(argv, 6)
+
+    let fs = OsFs.open(root) catch { exit(3); return }
+    let tz_bytes = fs.read_bytes(tzif_file, 65536) catch { write_err(fs, err_file, "io"); exit(1); return }
+    let inp = fs.read_to_string(in_file, 65536) catch { tz_bytes.destroy(); write_err(fs, err_file, "io"); exit(1); return }
+    let zone_name = fs.read_to_string(zone_file, 65536) catch { tz_bytes.destroy(); write_err(fs, err_file, "io"); exit(1); return }
+
+    if inp.len != 19 || inp[4] != 45 || inp[7] != 45 || inp[10] != 84 || inp[13] != 58 || inp[16] != 58 {
+        tz_bytes.destroy()
+        write_err(fs, err_file, "invalid_syntax")
+        exit(1); return
+    }
+    let y = read_4(inp, 0)
+    let m = read_2(inp, 5)
+    let d = read_2(inp, 8)
+    let hh = read_2(inp, 11)
+    let mm = read_2(inp, 14)
+    let ss = read_2(inp, 17)
+    if y < 0 || m < 0 || d < 0 || hh < 0 || mm < 0 || ss < 0 {
+        tz_bytes.destroy()
+        write_err(fs, err_file, "invalid_syntax")
+        exit(1); return
+    }
+
+    let inputs = Vec[TzifInput].create()
+    inputs.push(TzifInput { zone: "America/New_York", data: tz_bytes })
+    let links = Vec[ZoneLink].create()
+    links.push(ZoneLink { alias: "US/Eastern", target: "America/New_York" })
+
+    let db = compile_tzdb("2024a", inputs, links) catch e {
+        inputs.destroy()
+        links.destroy()
+        tz_bytes.destroy()
+        write_err(fs, err_file, tz_err_tag(e))
+        exit(1); return
+    }
+    inputs.destroy()
+    links.destroy()
+    tz_bytes.destroy()
+
+    let dt = CivilDateTime { year: y, month: m, day: d, hour: hh, minute: mm, second: ss }
+    let resolved = db.resolve_local(zone_name, dt) catch e {
+        db.destroy()
+        write_err(fs, err_file, tz_err_tag(e))
+        exit(1); return
+    }
+    let summary = match resolved {
+        LocalResolution.Unique(r) => "unique:" + fmt_i64(r.unix_secs) + ":" + fmt_i64(r.offset.utc_offset),
+        LocalResolution.Gap(_) => "gap",
+        LocalResolution.Fold(f) => "fold:" + fmt_i64(f.earlier.unix_secs) + ":" + fmt_i64(f.later.unix_secs),
+    }
+    db.destroy()
+    fs.write_all(out_file, summary) catch { exit(1); return }
+    exit(0)
+}
