@@ -1,0 +1,59 @@
+{
+  "schema_version": "kova.vld.kovasmith_poly_agg_golden.v1",
+  "cases": [
+    {
+      "case_id": "poly-golden-01-nested-repr-c-padding-and-alignment",
+      "program": {
+        "schema_version": "kova.vld.kovasmith_poly_agg.v1",
+        "program_id": "poly-golden-01-nested-repr-c-padding-and-alignment",
+        "c_structs": [
+          {
+            "name": "CInnerAlign8",
+            "repr_c": true,
+            "fields": [
+              {"name": "tag", "type": "u8", "sample_val": 7},
+              {"name": "wide", "type": "i64", "sample_val": 100},
+              {"name": "tail_b", "type": "u8", "sample_val": 3}
+            ]
+          },
+          {
+            "name": "COuterComposite",
+            "repr_c": true,
+            "fields": [
+              {"name": "flag", "type": "bool", "sample_val": true},
+              {"name": "inner", "type": "CInnerAlign8", "sample_val": 0},
+              {"name": "mid", "type": "u16", "sample_val": 50}
+            ]
+          }
+        ],
+        "trait_impls": [
+          {"struct_name": "AffineA", "mul_x": 3, "add_y": 2, "bias": 5},
+          {"struct_name": "AffineB", "mul_x": -2, "add_y": 4, "bias": 10}
+        ],
+        "enum_spec": {
+          "name": "ExprTag",
+          "variants": [
+            {"name": "Nil", "payload_types": [], "arm_op": "const", "bias": 11},
+            {"name": "ScaleI16", "payload_types": ["i16"], "arm_op": "unary_scale", "bias": 5},
+            {"name": "MixI32U8", "payload_types": ["i32", "u8"], "arm_op": "linear_comb", "bias": 3}
+          ]
+        },
+        "monomorph_pairs": [
+          {"type_a": "i8", "val_a": -5, "type_b": "i64", "val_b": 40, "weight": 2},
+          {"type_a": "u16", "val_a": 300, "type_b": "i32", "val_b": -20, "weight": 3},
+          {"type_a": "u8", "val_a": 12, "type_b": "u32", "val_b": 1000, "weight": 4}
+        ],
+        "enum_invocations": [
+          {"variant": "Nil", "args": []},
+          {"variant": "ScaleI16", "args": [-7]},
+          {"variant": "MixI32U8", "args": [15, 9]}
+        ],
+        "trait_invocations": [
+          {"struct_name": "AffineA", "x": 6, "y": 4, "repeat_scale": 2},
+          {"struct_name": "AffineB", "x": 5, "y": 8, "repeat_scale": 3}
+        ],
+        "layout_checks": ["CInnerAlign8", "COuterComposite"]
+      }
+    }
+  ]
+}
