@@ -89,6 +89,12 @@ from vld.suites.http_wire import (
     replay_http_wire_failure_bundle,
     run_http_wire_suite,
 )
+from vld.suites.cache_io_fs import (
+    build_cache_io_fs_registry,
+    eval_pure_vfs_cache_model,
+    replay_cache_io_fs_failure_bundle,
+    run_cache_io_fs_suite,
+)
 from vld.toolchain_probe import (
     build_isolated_execution_env,
     load_toolchain_lock,
@@ -179,6 +185,7 @@ def cmd_run_or_fuzz(args: argparse.Namespace, *, mode: str) -> int:
         "csv_toml_yaml": run_csv_toml_yaml_suite,
         "json_schema": run_json_schema_suite,
         "http_wire": run_http_wire_suite,
+        "cache_io_fs": run_cache_io_fs_suite,
     }
     runner = suite_runners.get(args.suite)
     if runner is None:
@@ -585,6 +592,33 @@ def cmd_compare(args: argparse.Namespace) -> int:
             client.close()
         verdict = arbitrate_oracles(target_obs, refs, mode="typed_structural")
         ref_ids = [r.oracle_id for r in refs]
+    elif args.suite == "cache_io_fs":
+        reg = build_cache_io_fs_registry(REPO_ROOT, kova_binary=resolved_kova)
+        target_id = (
+            ("kova-std-cache-io-fs" if reg.has("kova-std-cache-io-fs") else "python-osfs-io-worker")
+            if args.target == "auto"
+            else args.target
+        )
+        target_desc = reg.get(target_id)
+        assert target_desc.command is not None
+        ref_obs = eval_pure_vfs_cache_model(raw)
+        refs = [ref_obs]
+        if args.inject_oracle_conflict:
+            refs.append(
+                Observation(
+                    oracle_id="mock-conflicting-oracle",
+                    outcome="reject" if ref_obs.outcome == "ok" else "ok",
+                    value="__CONFLICT__",
+                    error_category="synthetic_conflict",
+                )
+            )
+        client = IsolatedWorkerClient(target_desc.command, mode="batch", timeout_s=3.0, startup_timeout_s=60.0)
+        try:
+            target_obs = execute_json_worker(client, target_id, raw)
+        finally:
+            client.close()
+        verdict = arbitrate_oracles(target_obs, refs, mode="trace_equivalence")
+        ref_ids = [r.oracle_id for r in refs]
     elif args.suite == "compress_pilot":
         reg = build_compress_registry(REPO_ROOT, kova_binary=resolved_kova)
         target_id = (
@@ -653,6 +687,7 @@ def cmd_replay(args: argparse.Namespace) -> int:
         "csv_toml_yaml": replay_csv_toml_yaml_failure_bundle,
         "json_schema": replay_json_schema_failure_bundle,
         "http_wire": replay_http_wire_failure_bundle,
+        "cache_io_fs": replay_cache_io_fs_failure_bundle,
     }
     replay_fn = replayers.get(bundle.suite)
     if replay_fn is None:

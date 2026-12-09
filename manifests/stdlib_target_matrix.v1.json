@@ -462,12 +462,20 @@
       "tier": "p1",
       "ticket": "KOV-1107",
       "suite": "cache_io_fs",
-      "status": "planned_p1",
+      "status": "active_p1",
       "authoritative_spec": "Kova Capability-Confined OsFs/MemFs & Bounded Cache Eviction State-Machine Contract",
       "independent_oracles": [
         {
           "id": "pure-python-vfs-cache-model",
           "underlying_impl": "kova-validation-vfs-model"
+        },
+        {
+          "id": "python-osfs-io-worker",
+          "underlying_impl": "cpython-posix-fs-bytesio"
+        },
+        {
+          "id": "node-fs-stream-cache-worker",
+          "underlying_impl": "libuv-fs-v8-map"
         }
       ],
       "shared_impl_risk": "none",
@@ -478,7 +486,9 @@
         "limit_exceeded",
         "eof"
       ],
-      "known_divergences": []
+      "known_divergences": [
+        "std.cache.Cache sweeps virtual-clock TTL expirations eagerly before get/put without incrementing capacity eviction counters, and treats nonpositive TTL as immediate key deletion."
+      ]
     }
   ],
   "core_and_whitebox_owned_packages": [

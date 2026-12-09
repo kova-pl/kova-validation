@@ -1,0 +1,245 @@
+//! Black-box Kova std.cache, std.io & std.fs state-machine trace harness (VLD-S15 / KOV-1107).
+//! CLI args: <work_root> <sandbox_subdir> <domain> <cap_or_limit> <init_file> <steps_file> <out_file>
+
+package main
+
+import std.bytes.{Bytes}
+import std.cache.{Cache}
+import std.collections.{Vec}
+import std.fmt.{fmt_i64}
+import std.fs.{FsErr, OsFs}
+import std.io.{IoErr, LimitedReader, MemoryReader, MemoryWriter, Reader, Writer}
+import std.os.{args, exit}
+
+fn get_arg(argv: Vec[String], idx: i64) -> String {
+    return match argv.get(idx) {
+        Some(s) => s,
+        None => "",
+    }
+}
+
+fn parse_i64_simple(s: String) -> i64 {
+    if s.len == 0 { return 0 }
+    let mut i = 0
+    let mut neg = false
+    if s[0] == 45 { neg = true; i = 1 }
+    let mut acc: i64 = 0
+    while i < s.len {
+        let b = builtin.to[i64](s[i])
+        if b >= 48 && b <= 57 { acc = acc * 10 + (b - 48) }
+        i += 1
+    }
+    return if neg { -acc } else { acc }
+}
+
+fn split_tab(line: String) -> Vec[String] {
+    let out = Vec[String].create()
+    let mut start = 0
+    let n = line.len
+    while start <= n {
+        let mut end = start
+        while end < n && line[end] != 9 { end += 1 }
+        out.push(line[start..end])
+        if end == n { break }
+        start = end + 1
+    }
+    return out
+}
+
+fn split_lines(text: String) -> Vec[String] {
+    let out = Vec[String].create()
+    let mut start = 0
+    let n = text.len
+    while start < n {
+        let mut end = start
+        while end < n && text[end] != 10 { end += 1 }
+        if end > start {
+            out.push(text[start..end])
+        }
+        start = end + 1
+    }
+    return out
+}
+
+fn fs_err_tag(e: FsErr) -> String {
+    return match e {
+        FsErr.NotFound => "not_found",
+        FsErr.PermissionDenied => "permission_denied",
+        FsErr.InvalidPath => "invalid_path",
+        FsErr.LimitExceeded => "limit_exceeded",
+        FsErr.ReadOnly => "read_only",
+        FsErr.Other => "other",
+    }
+}
+
+fn io_err_tag(e: IoErr) -> String {
+    return match e {
+        IoErr.InvalidInput => "invalid_input",
+        IoErr.Closed => "closed",
+        _ => "io_other",
+    }
+}
+
+fn main() -> void {
+    let argv = args()
+    if argv.len() < 8 { exit(2); return }
+    let work_root = get_arg(argv, 1)
+    let sandbox_dir = get_arg(argv, 2)
+    let domain = get_arg(argv, 3)
+    let cap_lim = parse_i64_simple(get_arg(argv, 4))
+    let init_file = get_arg(argv, 5)
+    let steps_file = get_arg(argv, 6)
+    let out_file = get_arg(argv, 7)
+
+    let work_fs = OsFs.open(work_root) catch { exit(3); return }
+    let init_str = work_fs.read_to_string(init_file, 65536) catch { exit(1); return }
+    let steps_raw = work_fs.read_to_string(steps_file, 131072) catch { exit(1); return }
+    let lines = split_lines(steps_raw)
+    let mut trace_out = ""
+
+    if domain == "cache_lru_ttl" {
+        let cache = Cache.create(cap_lim)
+        let mut idx = 0
+        while idx < lines.len() {
+            if idx > 0 { trace_out = trace_out + "\n" }
+            let cols = split_tab(lines.get(idx) ?? "")
+            let op = cols.get(0) ?? ""
+            let k = cols.get(1) ?? ""
+            let v = cols.get(2) ?? ""
+            let now_ns = parse_i64_simple(cols.get(3) ?? "0")
+            let ttl_ns = parse_i64_simple(cols.get(4) ?? "0")
+            cols.destroy()
+
+            let mut res = "void"
+            if op == "put" {
+                cache.put(k, v, now_ns, ttl_ns)
+                res = "ok"
+            } else if op == "get" {
+                res = match cache.get(k, now_ns) {
+                    Some(val) => "hit:" + val,
+                    None => "miss",
+                }
+            }
+            trace_out = trace_out + res + "|len=" + fmt_i64(cache.len()) +
+                "|h=" + fmt_i64(cache.hits()) + "|m=" + fmt_i64(cache.misses()) +
+                "|ev=" + fmt_i64(cache.evictions())
+            idx += 1
+        }
+        cache.destroy()
+        lines.destroy()
+        work_fs.write_all(out_file, trace_out) catch { exit(1); return }
+        exit(0); return
+    }
+
+    if domain == "io_stream" {
+        let mut reader = MemoryReader.from_str(init_str) catch { lines.destroy(); exit(1); return }
+        let mut writer = MemoryWriter.create()
+        let mut idx = 0
+        while idx < lines.len() {
+            if idx > 0 { trace_out = trace_out + "\n" }
+            let cols = split_tab(lines.get(idx) ?? "")
+            let op = cols.get(0) ?? ""
+            let n_val = parse_i64_simple(cols.get(1) ?? "0")
+            let s_val = cols.get(2) ?? ""
+            cols.destroy()
+
+            let mut res = ""
+            if op == "read" {
+                let dst = Bytes.with_capacity(if n_val > 0 { n_val } else { 0 }) catch { exit(1); return }
+                let rd = reader.read(dst, n_val)
+                match rd {
+                    Ok(cnt) => {
+                        let _ = writer.write_bytes(dst) catch { 0 }
+                        let chunk_s = dst.to_str() catch { "" }
+                        res = "read:" + fmt_i64(cnt) + ":" + chunk_s
+                    },
+                    Err(e) => { res = "err:" + io_err_tag(e) },
+                }
+                dst.destroy()
+            } else if op == "reset" {
+                reader.reset()
+                res = "reset"
+            } else if op == "clear_writer" {
+                writer.clear()
+                res = "cleared"
+            } else if op == "write" {
+                let b = Bytes.from_str(s_val) catch { exit(1); return }
+                let cnt = writer.write_bytes(b) catch { 0 }
+                b.destroy()
+                res = "wrote:" + fmt_i64(cnt)
+            }
+            trace_out = trace_out + res + "|pos=" + fmt_i64(reader.position()) +
+                "|rem=" + fmt_i64(reader.remaining()) + "|w=" + writer.to_str()
+            idx += 1
+        }
+        reader.destroy()
+        writer.destroy()
+        lines.destroy()
+        work_fs.write_all(out_file, trace_out) catch { exit(1); return }
+        exit(0); return
+    }
+
+    if domain == "io_limited" {
+        let inner = MemoryReader.from_str(init_str) catch { lines.destroy(); exit(1); return }
+        let mut lim_r = LimitedReader[MemoryReader].create(inner, cap_lim)
+        let mut idx = 0
+        while idx < lines.len() {
+            if idx > 0 { trace_out = trace_out + "\n" }
+            let cols = split_tab(lines.get(idx) ?? "")
+            let n_val = parse_i64_simple(cols.get(1) ?? "0")
+            cols.destroy()
+            let dst = Bytes.with_capacity(if n_val > 0 { n_val } else { 0 }) catch { exit(1); return }
+            let res = match lim_r.read(dst, n_val) {
+                Ok(cnt) => "read:" + fmt_i64(cnt) + ":" + (dst.to_str() catch { "" }),
+                Err(e) => "err:" + io_err_tag(e),
+            }
+            dst.destroy()
+            trace_out = trace_out + res + "|lrem=" + fmt_i64(lim_r.remaining())
+            idx += 1
+        }
+        lines.destroy()
+        work_fs.write_all(out_file, trace_out) catch { exit(1); return }
+        exit(0); return
+    }
+
+    if domain == "sandbox_osfs" {
+        let sbox = OsFs.open(sandbox_dir) catch { lines.destroy(); exit(4); return }
+        let mut idx = 0
+        while idx < lines.len() {
+            if idx > 0 { trace_out = trace_out + "\n" }
+            let cols = split_tab(lines.get(idx) ?? "")
+            let op = cols.get(0) ?? ""
+            let p = cols.get(1) ?? ""
+            let c = cols.get(2) ?? ""
+            let mx = parse_i64_simple(cols.get(3) ?? "0")
+            cols.destroy()
+
+            let res = if op == "mkdir_all" {
+                match sbox.mkdir_all(p) { Ok(_) => "ok", Err(e) => "err:" + fs_err_tag(e) }
+            } else if op == "write_atomic" {
+                match sbox.write_atomic(p, c) { Ok(_) => "ok", Err(e) => "err:" + fs_err_tag(e) }
+            } else if op == "read_str" {
+                match sbox.read_to_string(p, mx) { Ok(s) => "ok:" + s, Err(e) => "err:" + fs_err_tag(e) }
+            } else if op == "remove" {
+                match sbox.remove(p) { Ok(_) => "ok", Err(e) => "err:" + fs_err_tag(e) }
+            } else if op == "exists" {
+                if sbox.exists(p) { "bool:true" } else { "bool:false" }
+            } else if op == "is_file" {
+                if sbox.is_file(p) { "bool:true" } else { "bool:false" }
+            } else if op == "is_dir" {
+                if sbox.is_dir(p) { "bool:true" } else { "bool:false" }
+            } else {
+                "err:unknown"
+            }
+            trace_out = trace_out + res
+            idx += 1
+        }
+        sbox.destroy()
+        lines.destroy()
+        work_fs.write_all(out_file, trace_out) catch { exit(1); return }
+        exit(0); return
+    }
+
+    lines.destroy()
+    exit(1)
+}
