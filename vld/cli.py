@@ -35,6 +35,12 @@ from vld.suites.compress_pilot import (
     run_compress_pilot,
 )
 from vld.suites.json_pilot import replay_json_failure_bundle, run_json_pilot
+from vld.suites.math_ieee754 import (
+    build_math_registry,
+    eval_pure_math_oracle,
+    replay_math_failure_bundle,
+    run_math_suite,
+)
 from vld.suites.unicode_text import (
     build_unicode_registry,
     eval_ucd16_pinned_oracle,
@@ -123,6 +129,7 @@ def cmd_run_or_fuzz(args: argparse.Namespace, *, mode: str) -> int:
         "compress_pilot": run_compress_pilot,
         "bytes_encoding_hash": run_bytes_suite,
         "unicode_text": run_unicode_suite,
+        "math_ieee754": run_math_suite,
     }
     runner = suite_runners.get(args.suite)
     if runner is None:
@@ -313,6 +320,33 @@ def cmd_compare(args: argparse.Namespace) -> int:
             client.close()
         verdict = arbitrate_oracles(target_obs, refs, mode="typed_structural")
         ref_ids = [r.oracle_id for r in refs]
+    elif args.suite == "math_ieee754":
+        reg = build_math_registry(REPO_ROOT, kova_binary=resolved_kova)
+        target_id = (
+            ("kova-std-math" if reg.has("kova-std-math") else "python-decimal-exact-rational")
+            if args.target == "auto"
+            else args.target
+        )
+        target_desc = reg.get(target_id)
+        assert target_desc.command is not None
+        ref_obs = eval_pure_math_oracle(raw)
+        refs = [ref_obs]
+        if args.inject_oracle_conflict:
+            refs.append(
+                Observation(
+                    oracle_id="mock-conflicting-oracle",
+                    outcome="reject" if ref_obs.outcome == "ok" else "ok",
+                    value="__CONFLICT__",
+                    error_category="synthetic_conflict",
+                )
+            )
+        client = IsolatedWorkerClient(target_desc.command, mode="batch", timeout_s=3.0, startup_timeout_s=45.0)
+        try:
+            target_obs = execute_json_worker(client, target_id, raw)
+        finally:
+            client.close()
+        verdict = arbitrate_oracles(target_obs, refs, mode="typed_structural")
+        ref_ids = [r.oracle_id for r in refs]
     elif args.suite == "compress_pilot":
         reg = build_compress_registry(REPO_ROOT, kova_binary=resolved_kova)
         target_id = (
@@ -373,6 +407,7 @@ def cmd_replay(args: argparse.Namespace) -> int:
         "compress_pilot": replay_compress_failure_bundle,
         "bytes_encoding_hash": replay_bytes_failure_bundle,
         "unicode_text": replay_unicode_failure_bundle,
+        "math_ieee754": replay_math_failure_bundle,
     }
     replay_fn = replayers.get(bundle.suite)
     if replay_fn is None:

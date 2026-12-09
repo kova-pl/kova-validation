@@ -71,3 +71,9 @@ jobs:
           python3 -m vld run --suite unicode_text --use-node --receipt-out /tmp/unicode-receipt.json
           python3 -m vld verify-receipt --receipt /tmp/unicode-receipt.json
           python3 -m vld fuzz --suite unicode_text --seed 42 --budget 35 --use-node
+
+      - name: Run IEEE 754-2019 / Decimal / Checked Integer P0 suite (VLD-S07)
+        run: |
+          python3 -m vld run --suite math_ieee754 --use-node --receipt-out /tmp/math-receipt.json
+          python3 -m vld verify-receipt --receipt /tmp/math-receipt.json
+          python3 -m vld fuzz --suite math_ieee754 --seed 42 --budget 45 --use-node
