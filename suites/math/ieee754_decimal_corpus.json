@@ -1,0 +1,106 @@
+[
+  {
+    "case_id": "ieee754-totalorder-neg-zero-lt-pos-zero",
+    "op": "f64",
+    "subop": "total_cmp",
+    "arg1": "8000000000000000",
+    "arg2": "0000000000000000",
+    "expected": "ok"
+  },
+  {
+    "case_id": "ieee754-totalorder-neg-qnan-lt-neg-inf",
+    "op": "f64",
+    "subop": "total_cmp",
+    "arg1": "fff8000000000002",
+    "arg2": "fff0000000000000",
+    "expected": "ok"
+  },
+  {
+    "case_id": "ieee754-totalorder-pos-nan-payload-ordering",
+    "op": "f64",
+    "subop": "total_cmp",
+    "arg1": "7ff8000000000000",
+    "arg2": "7ff8000000000001",
+    "expected": "ok"
+  },
+  {
+    "case_id": "ieee754-min-preserves-negative-zero-bit",
+    "op": "f64",
+    "subop": "min",
+    "arg1": "0000000000000000",
+    "arg2": "8000000000000000",
+    "expected": "ok"
+  },
+  {
+    "case_id": "ieee754-max-preserves-positive-zero-bit",
+    "op": "f64",
+    "subop": "max",
+    "arg1": "8000000000000000",
+    "arg2": "0000000000000000",
+    "expected": "ok"
+  },
+  {
+    "case_id": "ieee754-sqrt-negative-zero-is-negative-zero",
+    "op": "f64",
+    "subop": "sqrt",
+    "arg1": "8000000000000000",
+    "arg2": "0000000000000000",
+    "expected": "ok"
+  },
+  {
+    "case_id": "ieee754-subnormal-min-positive-classify",
+    "op": "f64",
+    "subop": "classify",
+    "arg1": "0000000000000001",
+    "arg2": "0000000000000000",
+    "expected": "ok"
+  },
+  {
+    "case_id": "decimal-add-trailing-zero-scale-preservation",
+    "op": "decimal",
+    "subop": "add",
+    "arg1": "12.30",
+    "arg2": "0.70",
+    "expected": "ok"
+  },
+  {
+    "case_id": "decimal-mul-negative-fractional-scale",
+    "op": "decimal",
+    "subop": "mul",
+    "arg1": "-0.05",
+    "arg2": "0.20",
+    "expected": "ok"
+  },
+  {
+    "case_id": "decimal-reject-leading-dot-syntax",
+    "op": "decimal",
+    "subop": "parse_fmt",
+    "arg1": ".5",
+    "arg2": "0",
+    "expected": "reject"
+  },
+  {
+    "case_id": "decimal-reject-i64-scaled-overflow",
+    "op": "decimal",
+    "subop": "add",
+    "arg1": "9223372036854775807",
+    "arg2": "1",
+    "expected": "reject"
+  },
+  {
+    "case_id": "int-i64-min-abs-saturates-to-i64-max",
+    "op": "int",
+    "subop": "abs_i64",
+    "arg1": "-9223372036854775808",
+    "arg2": "0",
+    "expected": "ok"
+  },
+  {
+    "case_id": "int-gcd-i64-min-and-zero-exact-2pow63",
+    "op": "int",
+    "subop": "gcd_i64",
+    "arg1": "-9223372036854775808",
+    "arg2": "0",
+    "expected": "ok"
+  }
+]

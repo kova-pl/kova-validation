@@ -179,7 +179,7 @@
       "tier": "p0",
       "ticket": "KOV-1093",
       "suite": "math_ieee754",
-      "status": "planned_p0",
+      "status": "active_p0",
       "authoritative_spec": "IEEE 754-2019 Floating-Point Arithmetic & Kova Checked Integer Overflow Spec",
       "independent_oracles": [
         {
@@ -189,6 +189,10 @@
         {
           "id": "glibc-libm-f64",
           "underlying_impl": "gnu-libm"
+        },
+        {
+          "id": "node-v8-ieee754-math",
+          "underlying_impl": "v8-fdlibm-bigint"
         }
       ],
       "shared_impl_risk": "none",
