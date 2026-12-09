@@ -135,3 +135,9 @@ jobs:
 
       - name: Audit KovaSmith Program Model v1 & Support Matrix (VLD-C01)
         run: python3 -m vld audit-kovasmith
+
+      - name: Run KovaSmith Deterministic Scalar Golden & Type-Directed Fuzzer (VLD-C02 / VLD-C03)
+        run: |
+          python3 -m vld run --suite kovasmith_scalar --use-node --receipt-out /tmp/kovasmith-scalar-receipt.json
+          python3 -m vld verify-receipt --receipt /tmp/kovasmith-scalar-receipt.json
+          python3 -m vld fuzz --suite kovasmith_scalar --seed 42 --budget 10 --use-node
