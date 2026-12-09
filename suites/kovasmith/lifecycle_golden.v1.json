@@ -1,0 +1,29 @@
+{
+  "schema_version": "kova.vld.kovasmith_lifecycle_golden.v1",
+  "cases": [
+    {
+      "case_id": "lifecycle-golden-01-lifo-defer-on-ok-and-early-err-unwind",
+      "program": {
+        "schema_version": "kova.vld.kovasmith_lifecycle.v1",
+        "program_id": "lifecycle-golden-01-lifo-defer-on-ok-and-early-err-unwind",
+        "region_budget": 120,
+        "scenarios": [
+          {
+            "deferred_ids": [1, 2, 3],
+            "handoff_id": 4,
+            "borrow_before_handoff": true,
+            "trigger_error": false,
+            "payload_val": 15
+          },
+          {
+            "deferred_ids": [10, 20],
+            "handoff_id": 30,
+            "borrow_before_handoff": true,
+            "trigger_error": true,
+            "payload_val": 9
+          }
+        ]
+      }
+    }
+  ]
+}

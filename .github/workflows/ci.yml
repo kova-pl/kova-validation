@@ -153,3 +153,9 @@ jobs:
           python3 -m vld run --suite kovasmith_poly_agg --receipt-out /tmp/kovasmith-poly-receipt.json
           python3 -m vld verify-receipt --receipt /tmp/kovasmith-poly-receipt.json
           python3 -m vld fuzz --suite kovasmith_poly_agg --seed 42 --budget 6
+
+      - name: Run KovaSmith Ownership, Effect, Defer LIFO & Lifecycle Suite (VLD-C06)
+        run: |
+          python3 -m vld run --suite kovasmith_lifecycle --receipt-out /tmp/kovasmith-life-receipt.json
+          python3 -m vld verify-receipt --receipt /tmp/kovasmith-life-receipt.json
+          python3 -m vld fuzz --suite kovasmith_lifecycle --seed 42 --budget 5
