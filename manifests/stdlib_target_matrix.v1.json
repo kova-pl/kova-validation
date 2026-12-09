@@ -243,13 +243,21 @@
       "package": "std.regex",
       "tier": "p1",
       "ticket": "KOV-1101",
-      "suite": "regex_re2_subset",
-      "status": "planned_p1",
+      "suite": "regex_linear",
+      "status": "active_p1",
       "authoritative_spec": "Linear-time NFA/DFA Regular Expression Common Subset (RE2 / Rust regex non-backtracking semantics)",
       "independent_oracles": [
         {
-          "id": "re2-linear-oracle",
-          "underlying_impl": "google-re2"
+          "id": "re2-linear-common-subset-spec",
+          "underlying_impl": "cleanroom-linear-subset-spec"
+        },
+        {
+          "id": "python-re-ascii-worker",
+          "underlying_impl": "cpython-sre-engine"
+        },
+        {
+          "id": "node-v8-irregexp",
+          "underlying_impl": "v8-irregexp-engine"
         }
       ],
       "shared_impl_risk": "none",

@@ -83,3 +83,9 @@ jobs:
           python3 -m vld run --suite crypto_wycheproof --use-node --receipt-out /tmp/crypto-receipt.json
           python3 -m vld verify-receipt --receipt /tmp/crypto-receipt.json
           python3 -m vld fuzz --suite crypto_wycheproof --seed 42 --budget 35 --use-node
+
+      - name: Run Regex Thompson NFA linear-time P1 suite (VLD-S09)
+        run: |
+          python3 -m vld run --suite regex_linear --use-node --receipt-out /tmp/regex-receipt.json
+          python3 -m vld verify-receipt --receipt /tmp/regex-receipt.json
+          python3 -m vld fuzz --suite regex_linear --seed 42 --budget 35 --use-node

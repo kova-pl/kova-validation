@@ -41,6 +41,12 @@ from vld.suites.compress_pilot import (
     run_compress_pilot,
 )
 from vld.suites.json_pilot import replay_json_failure_bundle, run_json_pilot
+from vld.suites.regex_linear import (
+    build_regex_registry,
+    eval_python_regex_oracle,
+    replay_regex_failure_bundle,
+    run_regex_suite,
+)
 from vld.suites.math_ieee754 import (
     build_math_registry,
     eval_pure_math_oracle,
@@ -137,6 +143,7 @@ def cmd_run_or_fuzz(args: argparse.Namespace, *, mode: str) -> int:
         "unicode_text": run_unicode_suite,
         "math_ieee754": run_math_suite,
         "crypto_wycheproof": run_crypto_suite,
+        "regex_linear": run_regex_suite,
     }
     runner = suite_runners.get(args.suite)
     if runner is None:
@@ -381,6 +388,33 @@ def cmd_compare(args: argparse.Namespace) -> int:
             client.close()
         verdict = arbitrate_oracles(target_obs, refs, mode="typed_structural")
         ref_ids = [r.oracle_id for r in refs]
+    elif args.suite == "regex_linear":
+        reg = build_regex_registry(REPO_ROOT, kova_binary=resolved_kova)
+        target_id = (
+            ("kova-std-regex" if reg.has("kova-std-regex") else "python-re-ascii-worker")
+            if args.target == "auto"
+            else args.target
+        )
+        target_desc = reg.get(target_id)
+        assert target_desc.command is not None
+        ref_obs = eval_python_regex_oracle(raw, oracle_id="re2-linear-common-subset-spec")
+        refs = [ref_obs]
+        if args.inject_oracle_conflict:
+            refs.append(
+                Observation(
+                    oracle_id="mock-conflicting-oracle",
+                    outcome="reject" if ref_obs.outcome == "ok" else "ok",
+                    value="__CONFLICT__",
+                    error_category="synthetic_conflict",
+                )
+            )
+        client = IsolatedWorkerClient(target_desc.command, mode="batch", timeout_s=2.5, startup_timeout_s=45.0)
+        try:
+            target_obs = execute_json_worker(client, target_id, raw)
+        finally:
+            client.close()
+        verdict = arbitrate_oracles(target_obs, refs, mode="typed_structural")
+        ref_ids = [r.oracle_id for r in refs]
     elif args.suite == "compress_pilot":
         reg = build_compress_registry(REPO_ROOT, kova_binary=resolved_kova)
         target_id = (
@@ -443,6 +477,7 @@ def cmd_replay(args: argparse.Namespace) -> int:
         "unicode_text": replay_unicode_failure_bundle,
         "math_ieee754": replay_math_failure_bundle,
         "crypto_wycheproof": replay_crypto_failure_bundle,
+        "regex_linear": replay_regex_failure_bundle,
     }
     replay_fn = replayers.get(bundle.suite)
     if replay_fn is None:

@@ -1,0 +1,120 @@
+//! Black-box Kova std.regex Thompson NFA differential & complexity-bound harness (VLD-S09 / KOV-1101).
+//! CLI args: <root_dir> <op: is_match|find|find_all|replace_all|split> <pat_file> <txt_file> <rep_file> <out_file> <err_file>
+
+package main
+
+import std.collections.{Vec}
+import std.fmt.{fmt_i64}
+import std.fs.{OsFs}
+import std.os.{args, exit}
+import std.regex.{RegexErr, RxRegex}
+
+fn write_err(fs: OsFs, err_file: String, msg: String) -> void {
+    fs.write_all(err_file, msg) catch { return }
+}
+
+fn get_arg(argv: Vec[String], idx: i64) -> String {
+    return match argv.get(idx) {
+        Some(s) => s,
+        None => "",
+    }
+}
+
+fn rx_err_tag(e: RegexErr) -> String {
+    return match e {
+        RegexErr.EmptyPattern => "empty_pattern",
+        RegexErr.UnclosedGroup => "unclosed_group",
+        RegexErr.UnmatchedParen => "unmatched_paren",
+        RegexErr.UnclosedClass => "unclosed_class",
+        RegexErr.InvalidEscape => "invalid_escape",
+        RegexErr.InvalidQuantifier => "invalid_quantifier",
+        RegexErr.InvalidRange => "invalid_range",
+        RegexErr.PatternTooComplex => "pattern_too_complex",
+    }
+}
+
+fn main() -> void {
+    let argv = args()
+    if argv.len() < 8 { exit(2); return }
+    let root = get_arg(argv, 1)
+    let op = get_arg(argv, 2)
+    let pat_file = get_arg(argv, 3)
+    let txt_file = get_arg(argv, 4)
+    let rep_file = get_arg(argv, 5)
+    let out_file = get_arg(argv, 6)
+    let err_file = get_arg(argv, 7)
+
+    let fs = OsFs.open(root) catch { exit(3); return }
+    let pat = fs.read_to_string(pat_file, 65536) catch { write_err(fs, err_file, "io"); exit(1); return }
+    let txt = fs.read_to_string(txt_file, 65536) catch { write_err(fs, err_file, "io"); exit(1); return }
+    let rep = fs.read_to_string(rep_file, 65536) catch { write_err(fs, err_file, "io"); exit(1); return }
+
+    let rx = RxRegex.compile(pat) catch e {
+        write_err(fs, err_file, rx_err_tag(e))
+        exit(1)
+        return
+    }
+
+    if op == "is_match" {
+        let m = rx.is_match(txt)
+        rx.destroy()
+        fs.write_all(out_file, if m { "true" } else { "false" }) catch { exit(1); return }
+        exit(0); return
+    }
+
+    if op == "find" {
+        let res = match rx.find(txt) {
+            Some(found) => fmt_i64(found.start) + ".." + fmt_i64(found.end) + ":" + found.text,
+            None => "none",
+        }
+        rx.destroy()
+        fs.write_all(out_file, res) catch { exit(1); return }
+        exit(0); return
+    }
+
+    if op == "find_all" {
+        let all = rx.find_all(txt)
+        let mut spans = ""
+        let mut i = 0
+        while i < all.len() {
+            if i > 0 { spans = spans + "," }
+            match all.get(i) {
+                Some(m) => { spans = spans + fmt_i64(m.start) + ".." + fmt_i64(m.end) },
+                None => {},
+            }
+            i += 1
+        }
+        let n = all.len()
+        all.destroy()
+        rx.destroy()
+        fs.write_all(out_file, fmt_i64(n) + "|" + spans) catch { exit(1); return }
+        exit(0); return
+    }
+
+    if op == "replace_all" {
+        let out = rx.replace_all(txt, rep)
+        rx.destroy()
+        fs.write_all(out_file, out) catch { exit(1); return }
+        exit(0); return
+    }
+
+    if op == "split" {
+        let parts = rx.split(txt)
+        let mut joined = ""
+        let mut i = 0
+        while i < parts.len() {
+            if i > 0 { joined = joined + "\t" }
+            joined = joined + (parts.get(i) ?? "")
+            i += 1
+        }
+        let n = parts.len()
+        parts.destroy()
+        rx.destroy()
+        fs.write_all(out_file, fmt_i64(n) + "|" + joined) catch { exit(1); return }
+        exit(0); return
+    }
+
+    rx.destroy()
+    write_err(fs, err_file, "unknown_op")
+    exit(1)
+}
