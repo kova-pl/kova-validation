@@ -1,0 +1,153 @@
+//! Black-box Kova std.url & std.path.components differential harness (VLD-S10 / KOV-1102).
+//! CLI args: <root_dir> <op> <style> <in_file> <arg_file> <out_file> <err_file>
+
+package main
+
+import std.collections.{Vec}
+import std.fmt.{fmt_i64}
+import std.fs.{OsFs}
+import std.os.{args, exit}
+import std.path.components.{PathView}
+import std.url.{QueryParams, Url, UrlErr, percent_decode, percent_encode}
+
+fn write_err(fs: OsFs, err_file: String, msg: String) -> void {
+    fs.write_all(err_file, msg) catch { return }
+}
+
+fn get_arg(argv: Vec[String], idx: i64) -> String {
+    return match argv.get(idx) {
+        Some(s) => s,
+        None => "",
+    }
+}
+
+fn url_err_tag(e: UrlErr) -> String {
+    return match e {
+        UrlErr.EmptyInput => "empty_input",
+        UrlErr.InvalidScheme => "invalid_scheme",
+        UrlErr.InvalidHost => "invalid_host",
+        UrlErr.InvalidPort => "invalid_port",
+        UrlErr.InvalidPercentEncoding => "invalid_percent_encoding",
+        UrlErr.ControlCharacter => "control_character",
+        UrlErr.InvalidRelativeUrl => "invalid_relative_url",
+    }
+}
+
+fn bool_str(b: bool) -> String {
+    return if b { "true" } else { "false" }
+}
+
+fn opt_str(v: Option[String]) -> String {
+    return match v {
+        Some(s) => "some:" + s,
+        None => "none",
+    }
+}
+
+fn opt_i64(v: Option[i64]) -> String {
+    return match v {
+        Some(n) => fmt_i64(n),
+        None => "none",
+    }
+}
+
+fn main() -> void {
+    let argv = args()
+    if argv.len() < 8 { exit(2); return }
+    let root = get_arg(argv, 1)
+    let op = get_arg(argv, 2)
+    let style = get_arg(argv, 3)
+    let in_file = get_arg(argv, 4)
+    let arg_file = get_arg(argv, 5)
+    let out_file = get_arg(argv, 6)
+    let err_file = get_arg(argv, 7)
+
+    let fs = OsFs.open(root) catch { exit(3); return }
+    let inp = fs.read_to_string(in_file, 65536) catch { write_err(fs, err_file, "io"); exit(1); return }
+    let arg = fs.read_to_string(arg_file, 65536) catch { write_err(fs, err_file, "io"); exit(1); return }
+
+    if op == "url_parse" {
+        let u = Url.parse(inp) catch e {
+            write_err(fs, err_file, url_err_tag(e))
+            exit(1); return
+        }
+        let summary = "scheme=" + u.scheme +
+            "\nauthority=" + u.authority() +
+            "\nhost=" + u.host +
+            "\neffective_port=" + opt_i64(u.effective_port()) +
+            "\npath=" + u.path +
+            "\nraw_query=" + u.raw_query +
+            "\nfragment=" + opt_str(u.fragment) +
+            "\nrequest_target=" + u.request_target() +
+            "\nserialized=" + u.to_string()
+        fs.write_all(out_file, summary) catch { exit(1); return }
+        exit(0); return
+    }
+
+    if op == "url_join" {
+        let base = Url.parse(inp) catch e {
+            write_err(fs, err_file, url_err_tag(e))
+            exit(1); return
+        }
+        let joined = base.join(arg) catch e {
+            write_err(fs, err_file, url_err_tag(e))
+            exit(1); return
+        }
+        fs.write_all(out_file, joined.to_string()) catch { exit(1); return }
+        exit(0); return
+    }
+
+    if op == "percent_roundtrip" {
+        let enc = percent_encode(inp)
+        let dec = percent_decode(enc) catch e {
+            write_err(fs, err_file, url_err_tag(e))
+            exit(1); return
+        }
+        fs.write_all(out_file, enc + "|" + dec) catch { exit(1); return }
+        exit(0); return
+    }
+
+    if op == "percent_decode" {
+        let dec = percent_decode(inp) catch e {
+            write_err(fs, err_file, url_err_tag(e))
+            exit(1); return
+        }
+        fs.write_all(out_file, dec) catch { exit(1); return }
+        exit(0); return
+    }
+
+    if op == "query_params" {
+        let qp = QueryParams.parse(inp) catch e {
+            write_err(fs, err_file, url_err_tag(e))
+            exit(1); return
+        }
+        let n = qp.len()
+        let encoded = qp.encode()
+        qp.destroy()
+        fs.write_all(out_file, fmt_i64(n) + "|" + encoded) catch { exit(1); return }
+        exit(0); return
+    }
+
+    if op == "path_inspect" {
+        let pv = if style == "windows" { PathView.windows(inp) } else { PathView.posix(inp) }
+        let child = if style == "windows" { PathView.windows(arg) } else { PathView.posix(arg) }
+        if !pv.is_valid() || !child.is_valid() {
+            write_err(fs, err_file, "embedded_nul")
+            exit(1); return
+        }
+        let norm = pv.normalize_lexical().as_str()
+        let joined_norm = pv.join(child).normalize_lexical().as_str()
+        let summary = "abs=" + bool_str(pv.is_absolute()) +
+            "\nroot=" + bool_str(pv.has_root()) +
+            "\nname=" + opt_str(pv.file_name()) +
+            "\nstem=" + opt_str(pv.file_stem()) +
+            "\next=" + opt_str(pv.extension()) +
+            "\nnorm=" + norm +
+            "\njoined_norm=" + joined_norm
+        fs.write_all(out_file, summary) catch { exit(1); return }
+        exit(0); return
+    }
+
+    write_err(fs, err_file, "unknown_op")
+    exit(1)
+}

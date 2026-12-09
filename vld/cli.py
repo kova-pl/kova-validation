@@ -59,6 +59,12 @@ from vld.suites.unicode_text import (
     replay_unicode_failure_bundle,
     run_unicode_suite,
 )
+from vld.suites.url_path import (
+    build_url_path_registry,
+    eval_pure_url_path_oracle,
+    replay_url_path_failure_bundle,
+    run_url_path_suite,
+)
 from vld.toolchain_probe import (
     build_isolated_execution_env,
     load_toolchain_lock,
@@ -144,6 +150,7 @@ def cmd_run_or_fuzz(args: argparse.Namespace, *, mode: str) -> int:
         "math_ieee754": run_math_suite,
         "crypto_wycheproof": run_crypto_suite,
         "regex_linear": run_regex_suite,
+        "url_path": run_url_path_suite,
     }
     runner = suite_runners.get(args.suite)
     if runner is None:
@@ -415,6 +422,33 @@ def cmd_compare(args: argparse.Namespace) -> int:
             client.close()
         verdict = arbitrate_oracles(target_obs, refs, mode="typed_structural")
         ref_ids = [r.oracle_id for r in refs]
+    elif args.suite == "url_path":
+        reg = build_url_path_registry(REPO_ROOT, kova_binary=resolved_kova)
+        target_id = (
+            ("kova-std-url-path" if reg.has("kova-std-url-path") else "python-urllib-pathlib")
+            if args.target == "auto"
+            else args.target
+        )
+        target_desc = reg.get(target_id)
+        assert target_desc.command is not None
+        ref_obs = eval_pure_url_path_oracle(raw)
+        refs = [ref_obs]
+        if args.inject_oracle_conflict:
+            refs.append(
+                Observation(
+                    oracle_id="mock-conflicting-oracle",
+                    outcome="reject" if ref_obs.outcome == "ok" else "ok",
+                    value="__CONFLICT__",
+                    error_category="synthetic_conflict",
+                )
+            )
+        client = IsolatedWorkerClient(target_desc.command, mode="batch", timeout_s=2.5, startup_timeout_s=45.0)
+        try:
+            target_obs = execute_json_worker(client, target_id, raw)
+        finally:
+            client.close()
+        verdict = arbitrate_oracles(target_obs, refs, mode="typed_structural")
+        ref_ids = [r.oracle_id for r in refs]
     elif args.suite == "compress_pilot":
         reg = build_compress_registry(REPO_ROOT, kova_binary=resolved_kova)
         target_id = (
@@ -478,6 +512,7 @@ def cmd_replay(args: argparse.Namespace) -> int:
         "math_ieee754": replay_math_failure_bundle,
         "crypto_wycheproof": replay_crypto_failure_bundle,
         "regex_linear": replay_regex_failure_bundle,
+        "url_path": replay_url_path_failure_bundle,
     }
     replay_fn = replayers.get(bundle.suite)
     if replay_fn is None:

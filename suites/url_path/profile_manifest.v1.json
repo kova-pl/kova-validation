@@ -1,0 +1,27 @@
+{
+  "schema_version": "kova.vld.url_path_profile.v1",
+  "ticket": "KOV-1102",
+  "suite": "url_path",
+  "url_profile": {
+    "normative_base": "RFC 3986 (Uniform Resource Identifier: Generic Syntax)",
+    "selected_kova_package": "std.url",
+    "anti_over_normalization_rules": [
+      "Url.parse lowercases scheme ASCII bytes only; it MUST NOT eagerly collapse dot-segments ('/a/../b') or inject trailing '/' onto empty authority paths during parse.",
+      "Host case and raw_query byte sequences are preserved verbatim on Url.parse; dot-segment removal (RFC 3986 Section 5.2.4) occurs strictly during Url.join.",
+      "Ports outside 1..65535 (including port 0 and empty ':'), ASCII control/whitespace bytes (<= 0x20 or 0x7F), malformed '%XX' escapes, and relative references without scheme are deterministically rejected.",
+      "percent_decode and query_unescape reject '%00' (embedded NUL) and non-UTF-8 byte sequences."
+    ],
+    "known_whatwg_divergences": [
+      "WHATWG new URL() eagerly resolves dot-segments, lowercases reg-name hosts, strips default ports (80/443), and forces '/' path on special schemes; node-whatwg-url is cross-checked on the RFC 3986 / WHATWG intersection and bypassed when anti-over-normalization preservation is under test."
+    ]
+  },
+  "path_profile": {
+    "normative_base": "Lexical OS-Tagged Path Semantics (POSIX vs Windows Rust Prefix Taxonomy)",
+    "selected_kova_package": "std.path.components",
+    "platform_isolation_rules": [
+      "POSIX and Windows semantics are evaluated explicitly via PathView.posix and PathView.windows without host-OS ambient coupling or filesystem I/O.",
+      "POSIX treats '\\\\' as an ordinary filename byte and requires leading '/' for is_absolute and has_root.",
+      "Windows recognizes Disk ('C:'), VerbatimDisk ('\\\\?\\\\C:'), UNC ('\\\\\\\\server\\\\share'), VerbatimUNC ('\\\\?\\\\UNC\\\\server\\\\share'), and DeviceNS ('\\\\.\\\\COM1'); drive-relative 'C:foo' has has_root=false and is_absolute=false, whereas 'C:\\\\foo' and UNC paths have has_root=true and is_absolute=true."
+    ]
+  }
+}
