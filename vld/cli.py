@@ -1,4 +1,4 @@
-"""Unified CLI for kova-validation (VLD-F01..F03, VLD-F10, VLD-F11): probe, validate-fixtures, run, fuzz, compare, replay, verify-receipt."""
+"""Unified CLI for kova-validation (VLD-F01..F03, VLD-F10, VLD-F11, VLD-S02..S03)."""
 
 from __future__ import annotations
 
@@ -16,6 +16,10 @@ from vld.receipt import (
     write_execution_receipt,
 )
 from vld.replay import compute_failure_signature, load_failure_bundle, write_failure_bundle
+from vld.suites.collections_pilot import (
+    replay_collections_failure_bundle,
+    run_collections_pilot,
+)
 from vld.suites.json_pilot import replay_json_failure_bundle, run_json_pilot
 from vld.toolchain_probe import (
     build_isolated_execution_env,
@@ -91,7 +95,12 @@ def cmd_validate_fixtures(args: argparse.Namespace) -> int:
 
 
 def cmd_run_or_fuzz(args: argparse.Namespace, *, mode: str) -> int:
-    if args.suite != "json_pilot":
+    suite_runners = {
+        "json_pilot": run_json_pilot,
+        "collections_pilot": run_collections_pilot,
+    }
+    runner = suite_runners.get(args.suite)
+    if runner is None:
         print(json.dumps({"status": "error", "error": f"unsupported suite: {args.suite}"}, indent=2))
         return 2
 
@@ -103,7 +112,7 @@ def cmd_run_or_fuzz(args: argparse.Namespace, *, mode: str) -> int:
         require_binary=False,
     )
     resolved_kova = Path(desc.binary_path) if desc.binary_path else kova_bin
-    report = run_json_pilot(
+    report = runner(
         REPO_ROOT,
         mode=mode,
         target=args.target,
@@ -222,7 +231,16 @@ def cmd_compare(args: argparse.Namespace) -> int:
 def cmd_replay(args: argparse.Namespace) -> int:
     bundle = load_failure_bundle(Path(args.bundle))
     kova_bin = Path(args.toolchain) if args.toolchain else None
-    verdict = replay_json_failure_bundle(
+    replayers = {
+        "json_pilot": replay_json_failure_bundle,
+        "collections_pilot": replay_collections_failure_bundle,
+    }
+    replay_fn = replayers.get(bundle.suite)
+    if replay_fn is None:
+        print(json.dumps({"status": "error", "error": f"unsupported bundle suite: {bundle.suite}"}))
+        return 2
+
+    verdict = replay_fn(
         REPO_ROOT, bundle, fault_mode=args.fault_mode, kova_binary=kova_bin
     )
     replayed_sig = (

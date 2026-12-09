@@ -1,0 +1,199 @@
+//! Black-box Kova std.collections state-machine differential target harness (VLD-S03 / KOV-1089).
+//! Executes HashMap, BTreeMap, and RingBuf operation traces and records step-by-step outputs.
+//! Note: LruCache[K, V] in kova 0.4.5-nightly currently fails monomorphization due to calling
+//! `self.index.reset()` on HashMap (tracked in suites/collections/known_upstream_findings.json).
+
+package main
+
+import std.collections.{HashMap, Vec}
+import std.collections.btree.{BTreeMap}
+import std.collections.ring_buf.{RingBuf}
+import std.fs.{OsFs}
+import std.os.{args, exit}
+import std.text.{join, lines, parse_i64, split_vec, trim}
+
+fn write_out(fs: OsFs, out_file: String, msg: String) -> void {
+    fs.write_all(out_file, msg) catch { return }
+}
+
+fn opt_str(v: Option[String]) -> String {
+    return match v {
+        Some(s) => "some:" + s,
+        None => "none",
+    }
+}
+
+fn get_col(cols: Vec[String], idx: i64) -> String {
+    return match cols.get(idx) {
+        Some(s) => s,
+        None => "",
+    }
+}
+
+fn run_hashmap(trace_lines: Vec[String]) -> Result[String, String] {
+    let m = HashMap[String, String].create()
+    let out = Vec[String].create()
+    let mut i = 1
+    while i < trace_lines.len() {
+        let line = trim(get_col(trace_lines, i))
+        if line != "" {
+            let cols = split_vec(line, "\t")
+            let op = get_col(cols, 0)
+            if op == "insert" {
+                out.push(opt_str(m.insert(get_col(cols, 1), get_col(cols, 2))))
+            } else if op == "get" {
+                out.push(opt_str(m.get(get_col(cols, 1))))
+            } else if op == "contains" {
+                out.push(if m.contains(get_col(cols, 1)) { "true" } else { "false" })
+            } else if op == "remove" {
+                out.push(opt_str(m.remove(get_col(cols, 1))))
+            } else if op == "len" {
+                out.push(f"len:{m.len()}")
+            } else if op == "clear" {
+                m.clear()
+                out.push("cleared")
+            } else {
+                return Err("unknown_op:" + op)
+            }
+        }
+        i += 1
+    }
+    return Ok(join(out, "\n"))
+}
+
+fn run_btreemap(trace_lines: Vec[String]) -> Result[String, String] {
+    let mut m = BTreeMap[String, String].create()
+    let out = Vec[String].create()
+    let mut i = 1
+    while i < trace_lines.len() {
+        let line = trim(get_col(trace_lines, i))
+        if line != "" {
+            let cols = split_vec(line, "\t")
+            let op = get_col(cols, 0)
+            if op == "insert" {
+                out.push(opt_str(m.insert(get_col(cols, 1), get_col(cols, 2))))
+            } else if op == "get" {
+                out.push(opt_str(m.get(get_col(cols, 1))))
+            } else if op == "contains" {
+                out.push(if m.contains(get_col(cols, 1)) { "true" } else { "false" })
+            } else if op == "remove" {
+                out.push(opt_str(m.remove(get_col(cols, 1))))
+            } else if op == "first_key" {
+                out.push(opt_str(m.first_key()))
+            } else if op == "last_key" {
+                out.push(opt_str(m.last_key()))
+            } else if op == "keys" {
+                out.push("keys:" + join(m.keys(), ","))
+            } else if op == "len" {
+                out.push(f"len:{m.len()}")
+            } else if op == "clear" {
+                m.clear()
+                out.push("cleared")
+            } else {
+                return Err("unknown_op:" + op)
+            }
+        }
+        i += 1
+    }
+    return Ok(join(out, "\n"))
+}
+
+fn run_ringbuf(trace_lines: Vec[String], capacity: i64) -> Result[String, String] {
+    if capacity <= 0 {
+        return Err("invalid_capacity")
+    }
+    let rb = RingBuf[String].with_capacity(capacity)
+    let out = Vec[String].create()
+    let mut i = 1
+    while i < trace_lines.len() {
+        let line = trim(get_col(trace_lines, i))
+        if line != "" {
+            let cols = split_vec(line, "\t")
+            let op = get_col(cols, 0)
+            if op == "try_push_back" {
+                out.push(if rb.try_push_back(get_col(cols, 1)) { "true" } else { "false" })
+            } else if op == "try_push_front" {
+                out.push(if rb.try_push_front(get_col(cols, 1)) { "true" } else { "false" })
+            } else if op == "push_overwrite" {
+                out.push(opt_str(rb.push_overwrite(get_col(cols, 1))))
+            } else if op == "pop_front" {
+                out.push(opt_str(rb.pop_front()))
+            } else if op == "pop_back" {
+                out.push(opt_str(rb.pop_back()))
+            } else if op == "peek_front" {
+                out.push(opt_str(rb.peek_front()))
+            } else if op == "peek_back" {
+                out.push(opt_str(rb.peek_back()))
+            } else if op == "len" {
+                out.push(f"len:{rb.len()}")
+            } else if op == "clear" {
+                rb.clear()
+                out.push("cleared")
+            } else {
+                return Err("unknown_op:" + op)
+            }
+        }
+        i += 1
+    }
+    return Ok(join(out, "\n"))
+}
+
+fn dispatch_trace(kind: String, cap: i64, trace_lines: Vec[String]) -> Result[String, String] {
+    if kind == "hashmap" {
+        return run_hashmap(trace_lines)
+    }
+    if kind == "btreemap" {
+        return run_btreemap(trace_lines)
+    }
+    if kind == "ringbuf" {
+        return run_ringbuf(trace_lines, cap)
+    }
+    return Err("unknown_kind:" + kind)
+}
+
+fn main() -> void {
+    let argv = args()
+    if argv.len() < 4 {
+        exit(2)
+    }
+    let root = get_col(argv, 1)
+    let in_file = get_col(argv, 2)
+    let out_file = get_col(argv, 3)
+    let fs = OsFs.open(root) catch { exit(3); return }
+    let text = fs.read_to_string(in_file, 1048576) catch {
+        write_out(fs, out_file, "ERR:invalid_utf8")
+        exit(1)
+        return
+    }
+    let trace_lines = lines(text)
+    if trace_lines.len() == 0 {
+        write_out(fs, out_file, "ERR:empty_trace")
+        exit(1)
+        return
+    }
+    let header_cols = split_vec(trim(get_col(trace_lines, 0)), "\t")
+    if get_col(header_cols, 0) != "KIND" {
+        write_out(fs, out_file, "ERR:invalid_header")
+        exit(1)
+        return
+    }
+    let kind = get_col(header_cols, 1)
+    let cap = match parse_i64(get_col(header_cols, 2)) {
+        Some(n) => n,
+        None => {
+            write_out(fs, out_file, "ERR:invalid_capacity")
+            exit(1)
+            0
+        }
+    }
+    match dispatch_trace(kind, cap, trace_lines) {
+        Ok(rendered) => {
+            write_out(fs, out_file, rendered)
+            exit(0)
+        },
+        Err(reason) => {
+            write_out(fs, out_file, "ERR:" + reason)
+            exit(1)
+        }
+    }
+}
