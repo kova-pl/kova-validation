@@ -119,3 +119,9 @@ jobs:
           python3 -m vld run --suite http_wire --use-node --receipt-out /tmp/httpwire-receipt.json
           python3 -m vld verify-receipt --receipt /tmp/httpwire-receipt.json
           python3 -m vld fuzz --suite http_wire --seed 42 --budget 35 --use-node
+
+      - name: Run Cache LRU-TTL, IO Stream & Sandboxed OsFs State-Machine P1 suite (VLD-S15)
+        run: |
+          python3 -m vld run --suite cache_io_fs --use-node --receipt-out /tmp/cacheiofs-receipt.json
+          python3 -m vld verify-receipt --receipt /tmp/cacheiofs-receipt.json
+          python3 -m vld fuzz --suite cache_io_fs --seed 42 --budget 35 --use-node

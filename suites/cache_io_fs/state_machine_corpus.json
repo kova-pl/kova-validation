@@ -1,0 +1,147 @@
+[
+  {
+    "case_id": "cache-lru-mru-promotion-on-get-and-eviction-order",
+    "expected": "ok",
+    "request": {
+      "domain": "cache_lru_ttl",
+      "capacity": 2,
+      "initial": "",
+      "limit": 0,
+      "steps": [
+        {"op": "put", "k": "a", "v": "v1", "now": 100, "ttl": 1000},
+        {"op": "put", "k": "b", "v": "v2", "now": 110, "ttl": 1000},
+        {"op": "get", "k": "a", "v": "", "now": 120, "ttl": 0},
+        {"op": "put", "k": "c", "v": "v3", "now": 130, "ttl": 1000},
+        {"op": "get", "k": "b", "v": "", "now": 140, "ttl": 0},
+        {"op": "get", "k": "a", "v": "", "now": 140, "ttl": 0},
+        {"op": "get", "k": "c", "v": "", "now": 140, "ttl": 0}
+      ]
+    }
+  },
+  {
+    "case_id": "cache-virtual-clock-ttl-expiry-is-not-capacity-eviction",
+    "expected": "ok",
+    "request": {
+      "domain": "cache_lru_ttl",
+      "capacity": 2,
+      "initial": "",
+      "limit": 0,
+      "steps": [
+        {"op": "put", "k": "x", "v": "10", "now": 100, "ttl": 50},
+        {"op": "put", "k": "y", "v": "20", "now": 100, "ttl": 200},
+        {"op": "get", "k": "x", "v": "", "now": 149, "ttl": 0},
+        {"op": "get", "k": "x", "v": "", "now": 150, "ttl": 0},
+        {"op": "put", "k": "z", "v": "30", "now": 160, "ttl": 200},
+        {"op": "get", "k": "y", "v": "", "now": 170, "ttl": 0}
+      ]
+    }
+  },
+  {
+    "case_id": "cache-nonpositive-ttl-removes-key-and-overwrite-refreshes-ttl",
+    "expected": "ok",
+    "request": {
+      "domain": "cache_lru_ttl",
+      "capacity": 3,
+      "initial": "",
+      "limit": 0,
+      "steps": [
+        {"op": "put", "k": "k1", "v": "old", "now": 10, "ttl": 100},
+        {"op": "put", "k": "k1", "v": "new", "now": 80, "ttl": 100},
+        {"op": "get", "k": "k1", "v": "", "now": 150, "ttl": 0},
+        {"op": "put", "k": "k1", "v": "del", "now": 160, "ttl": 0},
+        {"op": "get", "k": "k1", "v": "", "now": 161, "ttl": 0}
+      ]
+    }
+  },
+  {
+    "case_id": "cache-zero-capacity-stores-nothing",
+    "expected": "ok",
+    "request": {
+      "domain": "cache_lru_ttl",
+      "capacity": 0,
+      "initial": "",
+      "limit": 0,
+      "steps": [
+        {"op": "put", "k": "a", "v": "1", "now": 10, "ttl": 500},
+        {"op": "get", "k": "a", "v": "", "now": 11, "ttl": 0}
+      ]
+    }
+  },
+  {
+    "case_id": "io-memory-reader-chunked-eof-reset-and-writer",
+    "expected": "ok",
+    "request": {
+      "domain": "io_stream",
+      "capacity": 0,
+      "initial": "abcdefghi",
+      "limit": 0,
+      "steps": [
+        {"op": "read", "n": 4, "s": ""},
+        {"op": "read", "n": 4, "s": ""},
+        {"op": "read", "n": 4, "s": ""},
+        {"op": "read", "n": 4, "s": ""},
+        {"op": "reset", "n": 0, "s": ""},
+        {"op": "read", "n": 3, "s": ""},
+        {"op": "read", "n": -1, "s": ""},
+        {"op": "clear_writer", "n": 0, "s": ""},
+        {"op": "write", "n": 0, "s": "tail"}
+      ]
+    }
+  },
+  {
+    "case_id": "io-limited-reader-quota-cap-before-inner-eof",
+    "expected": "ok",
+    "request": {
+      "domain": "io_limited",
+      "capacity": 0,
+      "initial": "0123456789",
+      "limit": 5,
+      "steps": [
+        {"op": "read", "n": 3, "s": ""},
+        {"op": "read", "n": 4, "s": ""},
+        {"op": "read", "n": 2, "s": ""}
+      ]
+    }
+  },
+  {
+    "case_id": "fs-sandbox-mkdir-atomic-write-read-quota-and-remove",
+    "expected": "ok",
+    "request": {
+      "domain": "sandbox_osfs",
+      "capacity": 0,
+      "initial": "",
+      "limit": 0,
+      "steps": [
+        {"op": "mkdir_all", "p": "nested/dir", "c": "", "max": 0},
+        {"op": "is_dir", "p": "nested/dir", "c": "", "max": 0},
+        {"op": "write_atomic", "p": "nested/dir/data.txt", "c": "hello_kova", "max": 0},
+        {"op": "exists", "p": "nested/dir/data.txt", "c": "", "max": 0},
+        {"op": "is_file", "p": "nested/dir/data.txt", "c": "", "max": 0},
+        {"op": "read_str", "p": "nested/dir/data.txt", "c": "", "max": 64},
+        {"op": "read_str", "p": "nested/dir/data.txt", "c": "", "max": 5},
+        {"op": "write_atomic", "p": "nested/dir/data.txt", "c": "v2", "max": 0},
+        {"op": "read_str", "p": "nested/dir/data.txt", "c": "", "max": 64},
+        {"op": "remove", "p": "nested/dir/data.txt", "c": "", "max": 0},
+        {"op": "exists", "p": "nested/dir/data.txt", "c": "", "max": 0},
+        {"op": "read_str", "p": "nested/dir/data.txt", "c": "", "max": 64}
+      ]
+    }
+  },
+  {
+    "case_id": "fs-sandbox-confinement-rejects-parent-escape-and-absolute-paths",
+    "expected": "ok",
+    "request": {
+      "domain": "sandbox_osfs",
+      "capacity": 0,
+      "initial": "",
+      "limit": 0,
+      "steps": [
+        {"op": "exists", "p": "../escape.txt", "c": "", "max": 0},
+        {"op": "write_atomic", "p": "../escape.txt", "c": "pwn", "max": 0},
+        {"op": "write_atomic", "p": "a/../../escape.txt", "c": "pwn", "max": 0},
+        {"op": "read_str", "p": "/etc/passwd", "c": "", "max": 128},
+        {"op": "mkdir_all", "p": "/tmp/outside", "c": "", "max": 0}
+      ]
+    }
+  }
+]
