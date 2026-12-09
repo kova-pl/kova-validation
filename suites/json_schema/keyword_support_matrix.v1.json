@@ -1,0 +1,42 @@
+{
+  "schema_version": "kova.vld.json_schema_keyword_matrix.v1",
+  "ticket": "KOV-1105",
+  "suite": "json_schema",
+  "pinned_dialect": "https://json-schema.org/draft/2020-12/schema",
+  "offline_ref_policy": {
+    "network_access": "forbidden_zero_network_io",
+    "remote_ref_resolution": "pre_registered_offline_schema_map_only",
+    "unsupported_never_counts_as_pass": true
+  },
+  "vocabularies": {
+    "https://json-schema.org/draft/2020-12/vocab/core": {
+      "status": "supported",
+      "keywords": ["$id", "$schema", "$ref", "$anchor", "$dynamicRef", "$dynamicAnchor", "$vocabulary", "$comment", "$defs"]
+    },
+    "https://json-schema.org/draft/2020-12/vocab/applicator": {
+      "status": "supported",
+      "keywords": ["prefixItems", "items", "contains", "additionalProperties", "properties", "patternProperties", "dependentSchemas", "propertyNames", "if", "then", "else", "allOf", "anyOf", "oneOf", "not"]
+    },
+    "https://json-schema.org/draft/2020-12/vocab/validation": {
+      "status": "supported",
+      "keywords": ["type", "const", "enum", "multipleOf", "maximum", "exclusiveMaximum", "minimum", "exclusiveMinimum", "maxLength", "minLength", "pattern", "maxItems", "minItems", "uniqueItems", "maxContains", "minContains", "maxProperties", "minProperties", "required", "dependentRequired"]
+    },
+    "https://json-schema.org/draft/2020-12/vocab/unevaluated": {
+      "status": "supported",
+      "keywords": ["unevaluatedItems", "unevaluatedProperties"]
+    },
+    "https://json-schema.org/draft/2020-12/vocab/format-annotation": {
+      "status": "supported_annotation_only",
+      "keywords": ["format"]
+    },
+    "https://json-schema.org/draft/2020-12/vocab/format-assertion": {
+      "status": "unsupported_rejected_when_required",
+      "keywords": ["format"]
+    }
+  },
+  "explicit_unsupported_dialects": [
+    "http://json-schema.org/draft-07/schema#",
+    "http://json-schema.org/draft-04/schema#",
+    "https://json-schema.org/draft/2019-09/schema"
+  ]
+}
