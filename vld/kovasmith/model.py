@@ -505,10 +505,10 @@ def audit_program_legality(
                         LegalityViolation("type_mismatch", fn.name, f"bitwise {op} mismatch: ({lt}, {rt}) -> {declared_ty}")
                     )
             elif op in SHIFT_BINOPS:
-                if lt not in INT_TYPES or rt != "i64" or declared_ty != lt:
+                if lt != rt or lt not in INT_TYPES or declared_ty != lt:
                     violations.append(
                         LegalityViolation(
-                            "type_mismatch", fn.name, f"shift {op} requires (int, i64) -> lhs_int, got ({lt}, {rt}) -> {declared_ty}"
+                            "type_mismatch", fn.name, f"shift {op} requires matching int operands (T, T) -> T, got ({lt}, {rt}) -> {declared_ty}"
                         )
                     )
             elif op in CMP_BINOPS:
