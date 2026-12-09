@@ -1,4 +1,4 @@
-"""Unified CLI for kova-validation (VLD-F01..F03, VLD-F10, VLD-F11, VLD-S02..S03)."""
+"""Unified CLI for kova-validation (VLD-F01..F03, VLD-F10, VLD-F11, VLD-S02..S04)."""
 
 from __future__ import annotations
 
@@ -19,6 +19,10 @@ from vld.replay import compute_failure_signature, load_failure_bundle, write_fai
 from vld.suites.collections_pilot import (
     replay_collections_failure_bundle,
     run_collections_pilot,
+)
+from vld.suites.compress_pilot import (
+    replay_compress_failure_bundle,
+    run_compress_pilot,
 )
 from vld.suites.json_pilot import replay_json_failure_bundle, run_json_pilot
 from vld.toolchain_probe import (
@@ -98,6 +102,7 @@ def cmd_run_or_fuzz(args: argparse.Namespace, *, mode: str) -> int:
     suite_runners = {
         "json_pilot": run_json_pilot,
         "collections_pilot": run_collections_pilot,
+        "compress_pilot": run_compress_pilot,
     }
     runner = suite_runners.get(args.suite)
     if runner is None:
@@ -234,6 +239,7 @@ def cmd_replay(args: argparse.Namespace) -> int:
     replayers = {
         "json_pilot": replay_json_failure_bundle,
         "collections_pilot": replay_collections_failure_bundle,
+        "compress_pilot": replay_compress_failure_bundle,
     }
     replay_fn = replayers.get(bundle.suite)
     if replay_fn is None:
