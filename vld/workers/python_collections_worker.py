@@ -109,7 +109,7 @@ def _eval_trace(raw: bytes, *, fault_mode: str = "none") -> tuple[bool, bytes]:
                 sk = sorted(bm.keys())
                 out.append(f"some:{sk[-1]}" if sk else "none")
             elif op == "keys":
-                sk = sorted(bm.keys(), reverse=(fault_mode == "wrong_value"))
+                sk = sorted(bm.keys(), reverse=(fault_mode in ("wrong_value", "reverse_btree_order")))
                 out.append("keys:" + ",".join(sk))
             elif op == "len":
                 out.append(f"len:{len(bm)}")

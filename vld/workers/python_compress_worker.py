@@ -125,7 +125,7 @@ def main() -> int:
                     dec = _decompress_bounded(codec_code, body, max_out)
                     stdout.write(Frame(MSG_EXEC_RESULT, frame.req_id, dec).encode())
                 elif op_code == 3:
-                    safe = _validate_safe_archive_path(body)
+                    safe = body if args.fault_mode == "bypass_security_checks" else _validate_safe_archive_path(body)
                     stdout.write(Frame(MSG_EXEC_RESULT, frame.req_id, safe).encode())
                 else:
                     stdout.write(Frame(MSG_ERROR, frame.req_id, b"bad_request:unknown_op").encode())

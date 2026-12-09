@@ -30,6 +30,7 @@ from vld.toolchain_probe import (
     load_toolchain_lock,
     resolve_build_descriptor,
 )
+from vld.pilot_eval import evaluate_three_pilots
 from vld.target_matrix import load_and_audit_target_matrix
 from vld.typed_case import TypedCase
 from vld.worker import IsolatedWorkerClient
@@ -286,6 +287,21 @@ def cmd_audit_targets(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_evaluate_pilots(args: argparse.Namespace) -> int:
+    kova_bin = Path(args.toolchain) if args.toolchain else None
+    desc, _ = resolve_build_descriptor(channel="nightly", kova_binary=kova_bin, repo_root=REPO_ROOT, require_binary=False)
+    resolved_kova = Path(desc.binary_path) if desc.binary_path else kova_bin
+    report = evaluate_three_pilots(
+        REPO_ROOT,
+        seed=args.seed,
+        budget=args.budget,
+        kova_binary=resolved_kova,
+        use_node_oracle=args.use_node,
+    )
+    print(json.dumps(report, indent=2, ensure_ascii=False))
+    return 0 if report["status"] == "ok" else 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="vld",
@@ -342,6 +358,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_aud.add_argument("--manifest", default=str(REPO_ROOT / "manifests" / "stdlib_target_matrix.v1.json"))
     p_aud.add_argument("--toolchain", default=None)
     p_aud.set_defaults(func=cmd_audit_targets)
+
+    p_ev = sub.add_parser("evaluate-pilots", help="Run VLD-S17 three-pilot baseline, mutation score & replay evaluation")
+    p_ev.add_argument("--seed", type=int, default=42)
+    p_ev.add_argument("--budget", type=int, default=20)
+    p_ev.add_argument("--toolchain", default=None)
+    p_ev.add_argument("--use-node", action="store_true")
+    p_ev.set_defaults(func=cmd_evaluate_pilots)
 
     return parser
 

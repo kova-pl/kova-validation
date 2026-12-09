@@ -1,0 +1,48 @@
+{
+  "schema_version": "kova.vld.frozen_regressions.v1",
+  "frozen_at": "2026-12-09",
+  "regressions": [
+    {
+      "regression_id": "REG-JSON-001",
+      "suite": "json_pilot",
+      "contract_id": "contract.json.rfc8259.v1",
+      "description": "Minimized negative-zero integer/float preservation vector (-0)",
+      "input_hex": "2d30"
+    },
+    {
+      "regression_id": "REG-JSON-002",
+      "suite": "json_pilot",
+      "contract_id": "contract.json.rfc8259.v1",
+      "description": "Minimized trailing-comma rejection vector ([1,])",
+      "input_hex": "5b312c5d"
+    },
+    {
+      "regression_id": "REG-COLL-001",
+      "suite": "collections_pilot",
+      "contract_id": "contract.collections.state_machine.v1",
+      "description": "Minimized 2-op HashMap insert+get state transition vector",
+      "input_hex": "4b494e4409686173686d617009300a696e73657274096b310976310a676574096b31"
+    },
+    {
+      "regression_id": "REG-COLL-002",
+      "suite": "collections_pilot",
+      "contract_id": "contract.collections.state_machine.v1",
+      "description": "Minimized BTreeMap unordered insertion -> sorted keys invariant vector",
+      "input_hex": "4b494e440962747265656d617009300a696e73657274096209320a696e73657274096109310a6b657973"
+    },
+    {
+      "regression_id": "REG-COMP-001",
+      "suite": "compress_pilot",
+      "contract_id": "contract.compress.rfc1950_1951_1952.v1",
+      "description": "Minimized 0-byte empty payload gzip bidirectional roundtrip interop vector",
+      "input_hex": "010300010000"
+    },
+    {
+      "regression_id": "REG-COMP-002",
+      "suite": "compress_pilot",
+      "contract_id": "contract.compress.rfc1950_1951_1952.v1",
+      "description": "Minimized archive '../a' path-traversal confinement rejection vector",
+      "input_hex": "0304000100002e2e2f61"
+    }
+  ]
+}
