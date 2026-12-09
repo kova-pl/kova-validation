@@ -113,3 +113,9 @@ jobs:
           python3 -m vld run --suite json_schema --use-node --receipt-out /tmp/jsonschema-receipt.json
           python3 -m vld verify-receipt --receipt /tmp/jsonschema-receipt.json
           python3 -m vld fuzz --suite json_schema --seed 42 --budget 35 --use-node
+
+      - name: Run HTTP/1.1 RFC 9112 Smuggling Prevention & SSE P1 suite (VLD-S14)
+        run: |
+          python3 -m vld run --suite http_wire --use-node --receipt-out /tmp/httpwire-receipt.json
+          python3 -m vld verify-receipt --receipt /tmp/httpwire-receipt.json
+          python3 -m vld fuzz --suite http_wire --seed 42 --budget 35 --use-node

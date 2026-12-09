@@ -1,0 +1,140 @@
+//! Black-box Kova std.http framing, smuggling-prevention, chunked & SSE harness (VLD-S14 / KOV-1106).
+//! CLI args: <root_dir> <op> <in_file> <arg_file> <out_file> <err_file>
+
+package main
+
+import std.collections.{Vec}
+import std.fmt.{fmt_i64}
+import std.fs.{OsFs}
+import std.http.{HttpErr, decode_http_chunks, encode_http_chunks, parse_http_request, parse_http_response, sse_parse}
+import std.os.{args, exit}
+
+fn write_err(fs: OsFs, err_file: String, msg: String) -> void {
+    fs.write_all(err_file, msg) catch { return }
+}
+
+fn get_arg(argv: Vec[String], idx: i64) -> String {
+    return match argv.get(idx) {
+        Some(s) => s,
+        None => "",
+    }
+}
+
+fn http_err_tag(e: HttpErr) -> String {
+    return match e {
+        HttpErr.Malformed => "malformed",
+        HttpErr.Incomplete => "incomplete",
+        HttpErr.TrailingData => "trailing_data",
+        HttpErr.UnsupportedTransferEncoding => "unsupported_transfer_encoding",
+        HttpErr.MessageTooLarge => "message_too_large",
+        _ => "http_error",
+    }
+}
+
+fn split_by_sizes(payload: String, sizes_csv: String) -> Vec[String] {
+    let parts = Vec[String].create()
+    let n = payload.len
+    let mut pos = 0
+    let mut s_idx = 0
+    let sn = sizes_csv.len
+    while s_idx <= sn && pos < n {
+        let mut e_idx = s_idx
+        let mut acc: i64 = 0
+        while e_idx < sn && sizes_csv[e_idx] != 44 {
+            let b = builtin.to[i64](sizes_csv[e_idx])
+            if b >= 48 && b <= 57 { acc = acc * 10 + (b - 48) }
+            e_idx += 1
+        }
+        if acc == 0 {
+            parts.push("")
+        } else {
+            let end = if pos + acc > n { n } else { pos + acc }
+            parts.push(payload[pos..end])
+            pos = end
+        }
+        if e_idx == sn { break }
+        s_idx = e_idx + 1
+    }
+    if pos < n {
+        parts.push(payload[pos..n])
+    }
+    return parts
+}
+
+fn main() -> void {
+    let argv = args()
+    if argv.len() < 7 { exit(2); return }
+    let root = get_arg(argv, 1)
+    let op = get_arg(argv, 2)
+    let in_file = get_arg(argv, 3)
+    let arg_file = get_arg(argv, 4)
+    let out_file = get_arg(argv, 5)
+    let err_file = get_arg(argv, 6)
+
+    let fs = OsFs.open(root) catch { exit(3); return }
+    let inp = fs.read_to_string(in_file, 262144) catch { write_err(fs, err_file, "io"); exit(1); return }
+    let arg = fs.read_to_string(arg_file, 65536) catch { write_err(fs, err_file, "io"); exit(1); return }
+
+    if op == "parse_request" {
+        let req = parse_http_request(inp) catch e {
+            write_err(fs, err_file, http_err_tag(e))
+            exit(1); return
+        }
+        let summary = req.method + "|" + req.path + "|" + req.query + "|" + fmt_i64(req.body.len) + "|" + req.body
+        fs.write_all(out_file, summary) catch { exit(1); return }
+        exit(0); return
+    }
+
+    if op == "parse_response" {
+        let resp = parse_http_response(inp) catch e {
+            write_err(fs, err_file, http_err_tag(e))
+            exit(1); return
+        }
+        let summary = fmt_i64(resp.status) + "|" + resp.content_type + "|" + fmt_i64(resp.body.len) + "|" + resp.body
+        fs.write_all(out_file, summary) catch { exit(1); return }
+        exit(0); return
+    }
+
+    if op == "chunked_equivalence" {
+        let vec_parts = split_by_sizes(inp, arg)
+        let mut arr: [16]String = [""; 16]
+        let mut count = 0
+        while count < vec_parts.len() && count < 16 {
+            arr[count] = vec_parts.get(count) ?? ""
+            count += 1
+        }
+        vec_parts.destroy()
+        let wire = encode_http_chunks(arr[0..count]) catch e {
+            write_err(fs, err_file, http_err_tag(e))
+            exit(1); return
+        }
+        let decoded = decode_http_chunks(wire, 0) catch e {
+            write_err(fs, err_file, http_err_tag(e))
+            exit(1); return
+        }
+        fs.write_all(out_file, decoded) catch { exit(1); return }
+        exit(0); return
+    }
+
+    if op == "sse_parse" {
+        let evs = sse_parse(inp)
+        let mut out = fmt_i64(evs.len())
+        let mut i = 0
+        while i < evs.len() {
+            match evs.get(i) {
+                Some(ev) => {
+                    let r_str = match ev.retry_ms { Some(ms) => fmt_i64(ms), None => "none" }
+                    out = out + "\n" + ev.id + "|" + ev.event + "|" + r_str + "|" + ev.data
+                },
+                None => {},
+            }
+            i += 1
+        }
+        evs.destroy()
+        fs.write_all(out_file, out) catch { exit(1); return }
+        exit(0); return
+    }
+
+    write_err(fs, err_file, "unknown_op")
+    exit(1)
+}
