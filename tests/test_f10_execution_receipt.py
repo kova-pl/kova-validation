@@ -1,0 +1,118 @@
+"""Unit & CLI integration tests for VLD-F10 (KOV-1081): OutcomeReceipt & Tamper-Evident ExecutionReceipt."""
+
+from __future__ import annotations
+
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from vld.cli import main as cli_main
+from vld.receipt import (
+    OutcomeReceipt,
+    build_execution_receipt,
+    verify_execution_receipt_dict,
+    verify_execution_receipt_file,
+)
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+
+class TestF10ExecutionReceipt(unittest.TestCase):
+    def test_outcome_receipt_enforces_schema_and_cache_isolation(self) -> None:
+        r = OutcomeReceipt(
+            case_id="c-001",
+            observed_outcome="Pass",
+            verdict_matched=True,
+            toolchain_lock_sha256="a" * 64,
+            cache_namespace=".keel-cache/vld-json-pilot",
+        )
+        d = r.to_dict()
+        self.assertEqual(d["schema_version"], "kova.vld.outcome.v1")
+        roundtripped = OutcomeReceipt.from_dict(d)
+        self.assertEqual(roundtripped, r)
+
+        # Unisolated mainline cache namespace must fail closed
+        with self.assertRaises(ValueError):
+            OutcomeReceipt(
+                case_id="c-001",
+                observed_outcome="Pass",
+                verdict_matched=True,
+                toolchain_lock_sha256="a" * 64,
+                cache_namespace=".keel-cache/main",
+            )
+
+        # Extra properties forbidden per additionalProperties: false
+        bad = dict(d)
+        bad["injected"] = 123
+        with self.assertRaises(ValueError):
+            OutcomeReceipt.from_dict(bad)
+
+    def test_execution_receipt_detects_any_tampering(self) -> None:
+        rcpt = build_execution_receipt(
+            suite="json_pilot",
+            mode="corpus",
+            target_oracle="python-stdlib-json",
+            oracles_used=("python-stdlib-json", "pure-python-rfc8259"),
+            oracle_lock_manifest={"oracles": {"python-stdlib-json": {"version": "3.11"}}},
+            toolchain_lock_sha256="b" * 64,
+            toolchain_digest="c" * 64,
+            validation_sha="d" * 40,
+            cache_namespace=".keel-cache/vld-test",
+            case_verdicts=[
+                ("case-1", "match", None),
+                ("case-2", "mismatch", "typed_structural_mismatch"),
+            ],
+            failure_signatures=("deadbeef12345678",),
+        )
+        raw = rcpt.to_dict()
+        ok, status = verify_execution_receipt_dict(raw)
+        self.assertTrue(ok)
+        self.assertEqual(status, "ok")
+
+        # Tamper 1: flip a case verdict without updating chain/body hash
+        tampered_case = json.loads(json.dumps(raw))
+        tampered_case["outcome_receipts"][1]["verdict_matched"] = True
+        tampered_case["matched"] = 2
+        tampered_case["mismatched"] = 0
+        ok2, reason2 = verify_execution_receipt_dict(tampered_case)
+        self.assertFalse(ok2)
+        self.assertIn("TamperDetected", reason2)
+
+        # Tamper 2: mutate oracle_lock_sha256
+        tampered_oracle = json.loads(json.dumps(raw))
+        tampered_oracle["oracle_lock_sha256"] = "f" * 64
+        ok3, reason3 = verify_execution_receipt_dict(tampered_oracle)
+        self.assertFalse(ok3)
+        self.assertIn("TamperDetected:receipt_sha256_mismatch", reason3)
+
+    def test_cli_run_receipt_out_and_verify_receipt(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            rcpt_path = Path(tmp) / "exec_receipt.json"
+            rc = cli_main(
+                [
+                    "run",
+                    "--suite",
+                    "json_pilot",
+                    "--target",
+                    "python-stdlib-json",
+                    "--receipt-out",
+                    str(rcpt_path),
+                ]
+            )
+            self.assertEqual(rc, 0)
+            self.assertTrue(rcpt_path.is_file())
+            self.assertEqual(cli_main(["verify-receipt", "--receipt", str(rcpt_path)]), 0)
+
+            # Corrupt the file on disk and verify exit code 1
+            doc = json.loads(rcpt_path.read_text(encoding="utf-8"))
+            doc["toolchain_digest"] = "0" * 64
+            rcpt_path.write_text(json.dumps(doc), encoding="utf-8")
+            ok, reason = verify_execution_receipt_file(rcpt_path)
+            self.assertFalse(ok)
+            self.assertIn("TamperDetected", reason)
+            self.assertEqual(cli_main(["verify-receipt", "--receipt", str(rcpt_path)]), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

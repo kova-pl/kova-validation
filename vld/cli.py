@@ -1,4 +1,4 @@
-"""Unified CLI for kova-validation (VLD-F01..F03, VLD-F11 / KOV-1087): probe, validate-fixtures, run, fuzz, compare, replay."""
+"""Unified CLI for kova-validation (VLD-F01..F03, VLD-F10, VLD-F11): probe, validate-fixtures, run, fuzz, compare, replay, verify-receipt."""
 
 from __future__ import annotations
 
@@ -10,9 +10,18 @@ from typing import Sequence
 
 from vld.comparator import Observation, arbitrate_oracles
 from vld.oracle import build_default_json_registry, eval_pure_rfc8259, execute_json_worker
+from vld.receipt import (
+    build_execution_receipt,
+    verify_execution_receipt_file,
+    write_execution_receipt,
+)
 from vld.replay import compute_failure_signature, load_failure_bundle, write_failure_bundle
 from vld.suites.json_pilot import replay_json_failure_bundle, run_json_pilot
-from vld.toolchain_probe import resolve_build_descriptor
+from vld.toolchain_probe import (
+    build_isolated_execution_env,
+    load_toolchain_lock,
+    resolve_build_descriptor,
+)
 from vld.typed_case import TypedCase
 from vld.worker import IsolatedWorkerClient
 
@@ -110,8 +119,42 @@ def cmd_run_or_fuzz(args: argparse.Namespace, *, mode: str) -> int:
         for bundle in report.failure_bundles:
             write_failure_bundle(bundle, out_dir / f"{bundle.bundle_id}.json")
 
+    if args.receipt_out:
+        lock_data, lock_sha = load_toolchain_lock(REPO_ROOT / "locks" / "toolchain-baseline.v1.json")
+        iso_env = build_isolated_execution_env(lock_data, f"vld-{args.suite}-{mode}")
+        receipt = build_execution_receipt(
+            suite=report.suite,
+            mode=report.mode,
+            target_oracle=report.target_oracle,
+            oracles_used=report.oracles_used,
+            oracle_lock_manifest=report.oracle_lock_manifest,
+            toolchain_lock_sha256=lock_sha,
+            toolchain_digest=desc.digest,
+            validation_sha=desc.validation_sha,
+            cache_namespace=iso_env["KOVA_CACHE_NAMESPACE"],
+            case_verdicts=list(report.case_verdicts),
+            failure_signatures=tuple(b.signature for b in report.failure_bundles),
+        )
+        write_execution_receipt(receipt, Path(args.receipt_out))
+
     print(json.dumps(report.to_dict(), indent=2, ensure_ascii=False))
     return report.exit_code()
+
+
+def cmd_verify_receipt(args: argparse.Namespace) -> int:
+    ok, status = verify_execution_receipt_file(Path(args.receipt))
+    print(
+        json.dumps(
+            {
+                "receipt_path": str(args.receipt),
+                "verified": ok,
+                "status": status,
+            },
+            indent=2,
+            ensure_ascii=False,
+        )
+    )
+    return 0 if ok else 1
 
 
 def cmd_compare(args: argparse.Namespace) -> int:
@@ -239,6 +282,7 @@ def build_parser() -> argparse.ArgumentParser:
         p.add_argument("--budget", type=int, default=50)
         p.add_argument("--fault-mode", default="none")
         p.add_argument("--bundle-dir", default=None)
+        p.add_argument("--receipt-out", default=None)
         p.add_argument("--use-node", action="store_true")
         p.set_defaults(func=lambda a, m=mode: cmd_run_or_fuzz(a, mode=m))
 
@@ -255,6 +299,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_rep.add_argument("--toolchain", default=None)
     p_rep.add_argument("--fault-mode", default="none")
     p_rep.set_defaults(func=cmd_replay)
+
+    p_rcpt = sub.add_parser("verify-receipt", help="Verify a tamper-evident ExecutionReceipt JSON file")
+    p_rcpt.add_argument("--receipt", required=True)
+    p_rcpt.set_defaults(func=cmd_verify_receipt)
 
     return parser
 
