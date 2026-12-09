@@ -30,6 +30,7 @@ from vld.toolchain_probe import (
     load_toolchain_lock,
     resolve_build_descriptor,
 )
+from vld.target_matrix import load_and_audit_target_matrix
 from vld.typed_case import TypedCase
 from vld.worker import IsolatedWorkerClient
 
@@ -276,6 +277,15 @@ def cmd_replay(args: argparse.Namespace) -> int:
     return 1 if reproduced else 2
 
 
+def cmd_audit_targets(args: argparse.Namespace) -> int:
+    kova_bin = Path(args.toolchain) if args.toolchain else None
+    desc, _ = resolve_build_descriptor(channel="nightly", kova_binary=kova_bin, repo_root=REPO_ROOT, require_binary=False)
+    sdk_root = Path(desc.binary_path).resolve().parent.parent if desc.binary_path else None
+    summary = load_and_audit_target_matrix(Path(args.manifest), kova_sdk_root=sdk_root)
+    print(json.dumps(summary, indent=2, ensure_ascii=False))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="vld",
@@ -327,6 +337,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_rcpt = sub.add_parser("verify-receipt", help="Verify a tamper-evident ExecutionReceipt JSON file")
     p_rcpt.add_argument("--receipt", required=True)
     p_rcpt.set_defaults(func=cmd_verify_receipt)
+
+    p_aud = sub.add_parser("audit-targets", help="Audit VLD-S01 stdlib, x/* and external ecosystem target matrix")
+    p_aud.add_argument("--manifest", default=str(REPO_ROOT / "manifests" / "stdlib_target_matrix.v1.json"))
+    p_aud.add_argument("--toolchain", default=None)
+    p_aud.set_defaults(func=cmd_audit_targets)
 
     return parser
 
