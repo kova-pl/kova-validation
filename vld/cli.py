@@ -16,6 +16,12 @@ from vld.receipt import (
     write_execution_receipt,
 )
 from vld.replay import compute_failure_signature, load_failure_bundle, write_failure_bundle
+from vld.suites.bytes_encoding_hash import (
+    build_bytes_registry,
+    eval_pure_bytes_oracle,
+    replay_bytes_failure_bundle,
+    run_bytes_suite,
+)
 from vld.suites.collections_pilot import (
     build_collections_registry,
     eval_pure_collections_trace,
@@ -109,6 +115,7 @@ def cmd_run_or_fuzz(args: argparse.Namespace, *, mode: str) -> int:
         "json_pilot": run_json_pilot,
         "collections_pilot": run_collections_pilot,
         "compress_pilot": run_compress_pilot,
+        "bytes_encoding_hash": run_bytes_suite,
     }
     runner = suite_runners.get(args.suite)
     if runner is None:
@@ -245,6 +252,33 @@ def cmd_compare(args: argparse.Namespace) -> int:
             client.close()
         verdict = arbitrate_oracles(target_obs, refs, mode="trace_equivalence")
         ref_ids = [r.oracle_id for r in refs]
+    elif args.suite == "bytes_encoding_hash":
+        reg = build_bytes_registry(REPO_ROOT, kova_binary=resolved_kova)
+        target_id = (
+            ("kova-std-bytes" if reg.has("kova-std-bytes") else "python-codecs-binascii")
+            if args.target == "auto"
+            else args.target
+        )
+        target_desc = reg.get(target_id)
+        assert target_desc.command is not None
+        ref_obs = eval_pure_bytes_oracle(raw)
+        refs = [ref_obs]
+        if args.inject_oracle_conflict:
+            refs.append(
+                Observation(
+                    oracle_id="mock-conflicting-oracle",
+                    outcome="reject" if ref_obs.outcome == "ok" else "ok",
+                    value="__CONFLICT__",
+                    error_category="synthetic_conflict",
+                )
+            )
+        client = IsolatedWorkerClient(target_desc.command, mode="batch", timeout_s=3.0, startup_timeout_s=45.0)
+        try:
+            target_obs = execute_json_worker(client, target_id, raw)
+        finally:
+            client.close()
+        verdict = arbitrate_oracles(target_obs, refs, mode="typed_structural")
+        ref_ids = [r.oracle_id for r in refs]
     elif args.suite == "compress_pilot":
         reg = build_compress_registry(REPO_ROOT, kova_binary=resolved_kova)
         target_id = (
@@ -303,6 +337,7 @@ def cmd_replay(args: argparse.Namespace) -> int:
         "json_pilot": replay_json_failure_bundle,
         "collections_pilot": replay_collections_failure_bundle,
         "compress_pilot": replay_compress_failure_bundle,
+        "bytes_encoding_hash": replay_bytes_failure_bundle,
     }
     replay_fn = replayers.get(bundle.suite)
     if replay_fn is None:

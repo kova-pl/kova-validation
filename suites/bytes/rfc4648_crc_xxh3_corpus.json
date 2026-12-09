@@ -1,0 +1,135 @@
+[
+  {
+    "case_id": "rfc4648-b64-foobar",
+    "op": "base_encode",
+    "variant": "b64_pad",
+    "payload_ascii": "foobar",
+    "expected": "ok",
+    "tags": ["rfc4648", "base64"]
+  },
+  {
+    "case_id": "rfc4648-b64url-embedded-nul-bytes",
+    "op": "base_encode",
+    "variant": "b64url_nopad",
+    "payload_hex": "00ff00fe8001",
+    "expected": "ok",
+    "tags": ["rfc4648", "base64url", "nul_bytes"]
+  },
+  {
+    "case_id": "rfc4648-b32-padded-fooba",
+    "op": "base_encode",
+    "variant": "b32_pad",
+    "payload_ascii": "fooba",
+    "expected": "ok",
+    "tags": ["rfc4648", "base32"]
+  },
+  {
+    "case_id": "rfc4648-b32hex-unpadded-foob",
+    "op": "base_encode",
+    "variant": "b32hex_nopad",
+    "payload_ascii": "foob",
+    "expected": "ok",
+    "tags": ["rfc4648", "base32hex"]
+  },
+  {
+    "case_id": "rfc4648-b64-reject-nonzero-trailing-bits",
+    "op": "base_decode",
+    "variant": "b64_pad",
+    "payload_ascii": "AB==",
+    "expected": "reject",
+    "tags": ["rfc4648", "trailing_bits", "strict"]
+  },
+  {
+    "case_id": "rfc4648-b64-reject-unpadded-equals",
+    "op": "base_decode",
+    "variant": "b64_nopad",
+    "payload_ascii": "Zg==",
+    "expected": "reject",
+    "tags": ["rfc4648", "padding"]
+  },
+  {
+    "case_id": "rfc4648-b16-mixed-case-decode",
+    "op": "base_decode",
+    "variant": "b16_lower",
+    "payload_ascii": "00aBcDeF",
+    "expected": "ok",
+    "tags": ["rfc4648", "base16"]
+  },
+  {
+    "case_id": "leb128-u64-max-valid",
+    "op": "varint",
+    "variant": "u64_dec",
+    "payload_hex": "ffffffffffffffffff01",
+    "expected": "ok",
+    "tags": ["leb128", "boundary"]
+  },
+  {
+    "case_id": "leb128-u64-reject-overlong-noncanonical",
+    "op": "varint",
+    "variant": "u64_dec",
+    "payload_hex": "8000",
+    "expected": "reject",
+    "tags": ["leb128", "canonical"]
+  },
+  {
+    "case_id": "leb128-u64-reject-overflow-10th-byte",
+    "op": "varint",
+    "variant": "u64_dec",
+    "payload_hex": "ffffffffffffffffff02",
+    "expected": "reject",
+    "tags": ["leb128", "overflow"]
+  },
+  {
+    "case_id": "leb128-i64-zigzag-negative-one",
+    "op": "varint",
+    "variant": "i64_dec",
+    "payload_hex": "01",
+    "expected": "ok",
+    "tags": ["leb128", "zigzag"]
+  },
+  {
+    "case_id": "crc32-ieee-123456789-chunk3",
+    "op": "hash",
+    "variant": "crc32_ieee",
+    "arg1": "3",
+    "payload_ascii": "123456789",
+    "expected": "ok",
+    "tags": ["crc32", "streaming"]
+  },
+  {
+    "case_id": "crc32c-castagnoli-123456789-chunk2",
+    "op": "hash",
+    "variant": "crc32c",
+    "arg1": "2",
+    "payload_ascii": "123456789",
+    "expected": "ok",
+    "tags": ["crc32c", "streaming"]
+  },
+  {
+    "case_id": "xxh3-64-empty",
+    "op": "hash",
+    "variant": "xxh3_64",
+    "arg1": "1",
+    "payload_hex": "",
+    "expected": "ok",
+    "tags": ["xxh3", "kat"]
+  },
+  {
+    "case_id": "xxh3-64-seeded-midsize-200b",
+    "op": "hash",
+    "variant": "xxh3_64_seeded",
+    "arg1": "19",
+    "payload_ascii": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef01234567",
+    "expected": "ok",
+    "tags": ["xxh3", "seeded", "streaming"]
+  },
+  {
+    "case_id": "xxh3-128-long-300b-chunk31",
+    "op": "hash",
+    "variant": "xxh3_128",
+    "arg1": "31",
+    "payload_ascii": "KovaValidationXxh3LongStripeBoundaryVector0123456789_KovaValidationXxh3LongStripeBoundaryVector0123456789_KovaValidationXxh3LongStripeBoundaryVector0123456789_KovaValidationXxh3LongStripeBoundaryVector0123456789_KovaValidationXxh3LongStripeBoundaryVector0123456789_KovaValidationXxh3LongStripeBoundar",
+    "expected": "ok",
+    "tags": ["xxh3_128", "long_stripe", "streaming"]
+  }
+]

@@ -1,0 +1,16 @@
+{
+  "schema_version": "kova.vld.upstream_findings.v1",
+  "findings": [
+    {
+      "finding_id": "VLD-FINDING-2026-002",
+      "discovered_by_ticket": "KOV-1091",
+      "affected_toolchain": "kova-v0.4.5-nightly.202612090418",
+      "affected_packages": [
+        "std.encoding + std.encoding.bases",
+        "std.unicode.properties + std.unicode.text"
+      ],
+      "symptom": "Co-importing `std.encoding` and `std.encoding.bases` (or `std.unicode.properties` and `std.unicode.text`) in a single Kova compilation unit fails with `error[E0200]: duplicate type definition` (`EncodingErr` / `Scalar`) due to flat global type lowering across sibling packages.",
+      "mitigation_in_validation": "Compile separate isolated `Mod {}` black-box binaries per non-overlapping package subset (`kova_bases_harness.kova` vs `kova_bytes_harness.kova`)."
+    }
+  ]
+}
