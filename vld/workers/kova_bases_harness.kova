@@ -1,0 +1,100 @@
+//! Zero-transitive-import Kova std.encoding.bases strict RFC 4648 harness (VLD-S05 / KOV-1091).
+//! Stdin line: `<op_byte: E|D><variant_digit: 0..9><hex_input>`
+//! Stdout: `O<hex_output>` or `X<err_digit: 1..6>`
+
+package main
+
+import std.encoding.bases.{Base, EncodingErr, decode_into, encode_into}
+
+extern "C" fn getchar() -> i32
+extern "C" fn putchar(c: i32) -> i32
+
+fn parse_base(d: i32) -> Option[Base] {
+    if d == 48 { return Some(Base.Base16Lower) }
+    if d == 49 { return Some(Base.Base16Upper) }
+    if d == 50 { return Some(Base.Base32Padded) }
+    if d == 51 { return Some(Base.Base32Unpadded) }
+    if d == 52 { return Some(Base.Base32HexPadded) }
+    if d == 53 { return Some(Base.Base32HexUnpadded) }
+    if d == 54 { return Some(Base.Base64Padded) }
+    if d == 55 { return Some(Base.Base64Unpadded) }
+    if d == 56 { return Some(Base.Base64UrlPadded) }
+    if d == 57 { return Some(Base.Base64UrlUnpadded) }
+    return None
+}
+
+fn err_code(e: EncodingErr) -> i32 {
+    return match e {
+        EncodingErr.InvalidLength => 49,
+        EncodingErr.InvalidCharacter => 50,
+        EncodingErr.InvalidPadding => 51,
+        EncodingErr.InvalidTrailingBits => 52,
+        EncodingErr.InsufficientCapacity => 53,
+        EncodingErr.Overflow => 54,
+    }
+}
+
+fn hex_val(v: i32) -> i32 {
+    if v >= 48 && v <= 57 { return v - 48 }
+    if v >= 97 && v <= 102 { return v - 87 }
+    if v >= 65 && v <= 70 { return v - 55 }
+    return -1
+}
+
+fn hex_ch(n: i32) -> i32 {
+    return if n < 10 { 48 + n } else { 87 + n }
+}
+
+fn main() -> void {
+    let op_c = unsafe { getchar() }
+    let var_c = unsafe { getchar() }
+    let Some(base) = parse_base(var_c) else {
+        let _ = unsafe { putchar(88) }
+        let _ = unsafe { putchar(48) }
+        return
+    }
+    let mut hex_buf: [2048]i32 = [0; 2048]
+    let mut hn: i64 = 0
+    while hn < 2048 {
+        let c = unsafe { getchar() }
+        if c < 0 || c == 10 || c == 13 { break }
+        hex_buf[hn] = c
+        hn += 1
+    }
+    if hn % 2 != 0 {
+        let _ = unsafe { putchar(88) }
+        let _ = unsafe { putchar(49) }
+        return
+    }
+    let n_in = hn / 2
+    let mut src_buf: [1024]u8 = [0; 1024]
+    let mut i: i64 = 0
+    while i < n_in {
+        let hi = hex_val(hex_buf[i * 2])
+        let lo = hex_val(hex_buf[i * 2 + 1])
+        src_buf[i] = builtin.truncate[u8]((hi << 4) | lo)
+        i += 1
+    }
+    let dst_buf: []mut u8 = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    let res = if op_c == 69 {
+        encode_into(base, src_buf[0..n_in], dst_buf)
+    } else {
+        decode_into(base, src_buf[0..n_in], dst_buf)
+    }
+    match res {
+        Ok(written) => {
+            let _ = unsafe { putchar(79) }
+            let mut j: i64 = 0
+            while j < written {
+                let v = builtin.to[i32](dst_buf[j])
+                let _ = unsafe { putchar(hex_ch(v >> 4)) }
+                let _ = unsafe { putchar(hex_ch(v & 15)) }
+                j += 1
+            }
+        },
+        Err(e) => {
+            let _ = unsafe { putchar(88) }
+            let _ = unsafe { putchar(err_code(e)) }
+        },
+    }
+}

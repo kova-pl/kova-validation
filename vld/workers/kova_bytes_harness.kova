@@ -1,0 +1,291 @@
+//! Black-box Kova std.bytes / std.encoding / std.hash harness (VLD-S05 / KOV-1091).
+//! CLI args: <root_dir> <op: varint|hash> <variant> <arg1> <in_file> <out_file> <err_file>
+
+package main
+
+import std.bytes.{Bytes}
+import std.collections.{Vec}
+import std.encoding.{
+    ByteString,
+    u16_decode_be,
+    u16_decode_le,
+    u16_encode_be,
+    u16_encode_le,
+    u32_decode_be,
+    u32_decode_le,
+    u32_encode_be,
+    u32_encode_le,
+    u64_decode_be,
+    u64_decode_le,
+    u64_encode_be,
+    u64_encode_le,
+    varint_decode_i64,
+    varint_decode_u64,
+    varint_encode_i64,
+    varint_encode_u64,
+}
+import std.fmt.{fmt_i64}
+import std.fs.{OsFs}
+import std.hash.{
+    Crc32IeeeState,
+    Crc32cState,
+    Xxh3State,
+    crc32_ieee,
+    crc32c,
+    xxh3_128,
+    xxh3_64_with_seed,
+}
+import std.os.{args, exit}
+import std.text.{parse_i64}
+
+fn write_err(fs: OsFs, err_file: String, msg: String) -> void {
+    fs.write_all(err_file, msg) catch { return }
+}
+
+fn get_arg(argv: Vec[String], idx: i64) -> String {
+    return match argv.get(idx) {
+        Some(s) => s,
+        None => "",
+    }
+}
+
+fn hex_nibble(n: i64) -> String {
+    return match n {
+        0 => "0", 1 => "1", 2 => "2", 3 => "3",
+        4 => "4", 5 => "5", 6 => "6", 7 => "7",
+        8 => "8", 9 => "9", 10 => "a", 11 => "b",
+        12 => "c", 13 => "d", 14 => "e", _ => "f",
+    }
+}
+
+fn u32_hex(v: u32) -> String {
+    let mut out = ""
+    let mut i = 7
+    while i >= 0 {
+        let nib = builtin.to[i64]((v >> builtin.truncate[u32](i * 4)) & 15)
+        out = out + hex_nibble(nib)
+        i -= 1
+    }
+    return out
+}
+
+fn u64_hex(v: u64) -> String {
+    let mut out = ""
+    let mut i = 15
+    while i >= 0 {
+        let nib = builtin.bitcast[i64]((v >> builtin.bitcast[u64](i * 4)) & 15)
+        out = out + hex_nibble(nib)
+        i -= 1
+    }
+    return out
+}
+
+fn bytestring_hex(bs: ByteString) -> String {
+    let mut out = ""
+    let mut i = 0
+    while i < bs.len() {
+        let b = builtin.to[i64](bs.at(i) ?? 0)
+        out = out + hex_nibble(b >> 4) + hex_nibble(b & 15)
+        i += 1
+    }
+    return out
+}
+
+fn main() -> void {
+    let argv = args()
+    if argv.len() < 8 { exit(2); return }
+    let root = get_arg(argv, 1)
+    let op = get_arg(argv, 2)
+    let variant = get_arg(argv, 3)
+    let arg1 = get_arg(argv, 4)
+    let in_file = get_arg(argv, 5)
+    let out_file = get_arg(argv, 6)
+    let err_file = get_arg(argv, 7)
+
+    let fs = OsFs.open(root) catch { exit(3); return }
+    let input = fs.read_bytes(in_file, 65536) catch {
+        write_err(fs, err_file, "io_read")
+        exit(1)
+        return
+    }
+
+    if op == "varint" {
+        let bs = ByteString.from_bytes(input)
+        if variant == "u64_dec" {
+            let v = varint_decode_u64(bs) catch {
+                input.destroy()
+                write_err(fs, err_file, "invalid_varint")
+                exit(1)
+                return
+            }
+            let re = varint_encode_u64(v)
+            input.destroy()
+            fs.write_all(out_file, u64_hex(v) + ":" + bytestring_hex(re)) catch { exit(1); return }
+            exit(0)
+            return
+        }
+        if variant == "i64_dec" {
+            let v = varint_decode_i64(bs) catch {
+                input.destroy()
+                write_err(fs, err_file, "invalid_varint")
+                exit(1)
+                return
+            }
+            let re = varint_encode_i64(v)
+            input.destroy()
+            fs.write_all(out_file, fmt_i64(v) + ":" + bytestring_hex(re)) catch { exit(1); return }
+            exit(0)
+            return
+        }
+        if variant == "u16_be" {
+            let v = u16_decode_be(bs) catch { input.destroy(); write_err(fs, err_file, "invalid_len"); exit(1); return }
+            let re = u16_encode_be(v)
+            input.destroy()
+            fs.write_all(out_file, fmt_i64(builtin.to[i64](v)) + ":" + bytestring_hex(re)) catch { exit(1); return }
+            exit(0)
+            return
+        }
+        if variant == "u16_le" {
+            let v = u16_decode_le(bs) catch { input.destroy(); write_err(fs, err_file, "invalid_len"); exit(1); return }
+            let re = u16_encode_le(v)
+            input.destroy()
+            fs.write_all(out_file, fmt_i64(builtin.to[i64](v)) + ":" + bytestring_hex(re)) catch { exit(1); return }
+            exit(0)
+            return
+        }
+        if variant == "u32_be" {
+            let v = u32_decode_be(bs) catch { input.destroy(); write_err(fs, err_file, "invalid_len"); exit(1); return }
+            let re = u32_encode_be(v)
+            input.destroy()
+            fs.write_all(out_file, u32_hex(v) + ":" + bytestring_hex(re)) catch { exit(1); return }
+            exit(0)
+            return
+        }
+        if variant == "u32_le" {
+            let v = u32_decode_le(bs) catch { input.destroy(); write_err(fs, err_file, "invalid_len"); exit(1); return }
+            let re = u32_encode_le(v)
+            input.destroy()
+            fs.write_all(out_file, u32_hex(v) + ":" + bytestring_hex(re)) catch { exit(1); return }
+            exit(0)
+            return
+        }
+        if variant == "u64_be" {
+            let v = u64_decode_be(bs) catch { input.destroy(); write_err(fs, err_file, "invalid_len"); exit(1); return }
+            let re = u64_encode_be(v)
+            input.destroy()
+            fs.write_all(out_file, u64_hex(v) + ":" + bytestring_hex(re)) catch { exit(1); return }
+            exit(0)
+            return
+        }
+        if variant == "u64_le" {
+            let v = u64_decode_le(bs) catch { input.destroy(); write_err(fs, err_file, "invalid_len"); exit(1); return }
+            let re = u64_encode_le(v)
+            input.destroy()
+            fs.write_all(out_file, u64_hex(v) + ":" + bytestring_hex(re)) catch { exit(1); return }
+            exit(0)
+            return
+        }
+    }
+
+    if op == "hash" {
+        let chunk_step = match parse_i64(arg1) {
+            Some(c) => if c > 0 { c } else { 7 },
+            None => 7,
+        }
+        let full_bs = ByteString.from_bytes(input)
+        let total = input.len()
+        if variant == "crc32_ieee" {
+            let oneshot = crc32_ieee(full_bs)
+            let mut st = Crc32IeeeState.new()
+            let mut pos = 0
+            while pos < total {
+                let end = if pos + chunk_step < total { pos + chunk_step } else { total }
+                let sub = input.slice(pos, end) catch { input.destroy(); exit(1); return }
+                st.update(ByteString.from_bytes(sub))
+                sub.destroy()
+                pos = end
+            }
+            input.destroy()
+            let streamed = st.digest()
+            if oneshot != streamed {
+                write_err(fs, err_file, "streaming_mismatch")
+                exit(1)
+                return
+            }
+            fs.write_all(out_file, u32_hex(oneshot)) catch { exit(1); return }
+            exit(0)
+            return
+        }
+        if variant == "crc32c" {
+            let oneshot = crc32c(full_bs)
+            let mut st = Crc32cState.new()
+            let mut pos = 0
+            while pos < total {
+                let end = if pos + chunk_step < total { pos + chunk_step } else { total }
+                let sub = input.slice(pos, end) catch { input.destroy(); exit(1); return }
+                st.update(ByteString.from_bytes(sub))
+                sub.destroy()
+                pos = end
+            }
+            input.destroy()
+            let streamed = st.digest()
+            if oneshot != streamed {
+                write_err(fs, err_file, "streaming_mismatch")
+                exit(1)
+                return
+            }
+            fs.write_all(out_file, u32_hex(oneshot)) catch { exit(1); return }
+            exit(0)
+            return
+        }
+        if variant == "xxh3_64" || variant == "xxh3_64_seeded" {
+            let seed: u64 = if variant == "xxh3_64_seeded" { 0x9e3779b185ebca87 } else { 0 }
+            let oneshot = xxh3_64_with_seed(full_bs, seed)
+            let mut st = Xxh3State.with_seed(seed)
+            let mut pos = 0
+            while pos < total {
+                let end = if pos + chunk_step < total { pos + chunk_step } else { total }
+                let sub = input.slice(pos, end) catch { input.destroy(); exit(1); return }
+                st.update(ByteString.from_bytes(sub))
+                sub.destroy()
+                pos = end
+            }
+            input.destroy()
+            let streamed = st.digest64()
+            if oneshot != streamed {
+                write_err(fs, err_file, "streaming_mismatch")
+                exit(1)
+                return
+            }
+            fs.write_all(out_file, u64_hex(oneshot)) catch { exit(1); return }
+            exit(0)
+            return
+        }
+        if variant == "xxh3_128" {
+            let oneshot = xxh3_128(full_bs)
+            let mut st = Xxh3State.new()
+            let mut pos = 0
+            while pos < total {
+                let end = if pos + chunk_step < total { pos + chunk_step } else { total }
+                let sub = input.slice(pos, end) catch { input.destroy(); exit(1); return }
+                st.update(ByteString.from_bytes(sub))
+                sub.destroy()
+                pos = end
+            }
+            input.destroy()
+            let streamed = st.digest128()
+            if oneshot.low != streamed.low || oneshot.high != streamed.high {
+                write_err(fs, err_file, "streaming_mismatch")
+                exit(1)
+                return
+            }
+            fs.write_all(out_file, u64_hex(oneshot.high) + u64_hex(oneshot.low)) catch { exit(1); return }
+            exit(0)
+            return
+        }
+    }
+
+    input.destroy()
+    write_err(fs, err_file, "unknown_op")
+    exit(1)
+}

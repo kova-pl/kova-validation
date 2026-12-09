@@ -14,13 +14,29 @@
       "status": "active",
       "authoritative_spec": "RFC 8259 + RFC 7493 (I-JSON strict duplicate-key rejection)",
       "independent_oracles": [
-        {"id": "pure-python-rfc8259-strict", "underlying_impl": "kova-validation-rfc8259-rd"},
-        {"id": "python-stdlib-json", "underlying_impl": "cpython-json-scanner"},
-        {"id": "node-v8-json", "underlying_impl": "v8-json-parser"}
+        {
+          "id": "pure-python-rfc8259-strict",
+          "underlying_impl": "kova-validation-rfc8259-rd"
+        },
+        {
+          "id": "python-stdlib-json",
+          "underlying_impl": "cpython-json-scanner"
+        },
+        {
+          "id": "node-v8-json",
+          "underlying_impl": "v8-json-parser"
+        }
       ],
       "shared_impl_risk": "none",
       "valid_input_domain": "UTF-8 encoded JSON values without embedded NUL or lone UTF-16 surrogates; nesting <= 64",
-      "error_categories": ["syntax_error", "invalid_utf8", "embedded_nul", "lone_surrogate", "duplicate_key", "depth_limit"],
+      "error_categories": [
+        "syntax_error",
+        "invalid_utf8",
+        "embedded_nul",
+        "lone_surrogate",
+        "duplicate_key",
+        "depth_limit"
+      ],
       "known_divergences": [
         "Kova std.json strictly rejects duplicate object keys per RFC 7493 I-JSON, whereas CPython json and V8 JSON.parse apply last-write-wins.",
         "V8 JSON.parse coerces integers beyond 2^53-1 to IEEE-754 float64; Kova std.json preserves full 64-bit integer lexemes."
@@ -34,68 +50,124 @@
       "status": "active",
       "authoritative_spec": "Kova Collections Deterministic Map / Minimum-Degree-4 BTree / Bounded RingBuf Contract",
       "independent_oracles": [
-        {"id": "pure-python-collections-ref", "underlying_impl": "kova-validation-collections-sm"},
-        {"id": "python-stdlib-collections", "underlying_impl": "cpython-dict-deque"},
-        {"id": "node-v8-collections", "underlying_impl": "v8-map-array"}
+        {
+          "id": "pure-python-collections-ref",
+          "underlying_impl": "kova-validation-collections-sm"
+        },
+        {
+          "id": "python-stdlib-collections",
+          "underlying_impl": "cpython-dict-deque"
+        },
+        {
+          "id": "node-v8-collections",
+          "underlying_impl": "v8-map-array"
+        }
       ],
       "shared_impl_risk": "none",
       "valid_input_domain": "Bounded operation-sequence traces over HashMap, BTreeMap, RingBuf (and LruCache once KOV-1371 lands)",
-      "error_categories": ["invalid_capacity", "unknown_op", "unknown_kind", "invalid_utf8"],
+      "error_categories": [
+        "invalid_capacity",
+        "unknown_op",
+        "unknown_kind",
+        "invalid_utf8"
+      ],
       "known_divergences": [
         "VLD-FINDING-2026-001 (KOV-1371): std.collections.lru.LruCache calls non-existent HashMap.reset() at std/collections/lru/lru.keel:174,202,310 in kova 0.4.5-nightly."
       ]
     },
     {
       "package": "std.compress",
-      "covered_subpackages": ["std.archive"],
+      "covered_subpackages": [
+        "std.archive"
+      ],
       "tier": "pilot_v1",
       "ticket": "KOV-1090",
       "suite": "compress_pilot",
       "status": "active",
       "authoritative_spec": "RFC 1951 (DEFLATE), RFC 1950 (zlib), RFC 1952 (gzip), and KOV-71 Confined Archive Path Contract",
       "independent_oracles": [
-        {"id": "inproc-zlib-reference", "underlying_impl": "zlib-c-reference"},
-        {"id": "node-zlib-compress", "underlying_impl": "chromium-zlib-v8-binding"}
+        {
+          "id": "inproc-zlib-reference",
+          "underlying_impl": "zlib-c-reference"
+        },
+        {
+          "id": "node-zlib-compress",
+          "underlying_impl": "chromium-zlib-v8-binding"
+        }
       ],
       "shared_impl_risk": "low_both_zlib_family_mitigated_by_pure_kova_cleanroom_target",
       "valid_input_domain": "Arbitrary byte streams <= 2 MiB under DecompressLimits.bounded; relative POSIX archive paths without '..', '.', ':', '\\', or control bytes",
-      "error_categories": ["malformed", "checksum_mismatch", "quota_exceeded", "unsafe_path", "unsupported", "invalid_text"],
+      "error_categories": [
+        "malformed",
+        "checksum_mismatch",
+        "quota_exceeded",
+        "unsafe_path",
+        "unsupported",
+        "invalid_text"
+      ],
       "known_divergences": [
         "Compressed byte streams need not be bit-identical across encoders; comparator enforces bidirectional decode equivalence."
       ]
     },
     {
       "package": "std.bytes",
-      "covered_subpackages": ["std.encoding", "std.hash", "std.uuid"],
+      "covered_subpackages": [
+        "std.encoding",
+        "std.hash",
+        "std.uuid"
+      ],
       "tier": "p0",
       "ticket": "KOV-1091",
       "suite": "bytes_encoding_hash",
-      "status": "planned_p0",
+      "status": "active_p0",
       "authoritative_spec": "RFC 4648 (Base16/32/64), IEEE 802.3 CRC-32, RFC 3720 CRC-32C, xxHash32/64 Official Spec",
       "independent_oracles": [
-        {"id": "python-codecs-binascii", "underlying_impl": "cpython-binascii"},
-        {"id": "xxhash-reference-vectors", "underlying_impl": "cyan4973-xxhash-kat"}
+        {
+          "id": "python-codecs-binascii",
+          "underlying_impl": "cpython-binascii"
+        },
+        {
+          "id": "xxhash-reference-vectors",
+          "underlying_impl": "cyan4973-xxhash-kat"
+        }
       ],
       "shared_impl_risk": "none",
       "valid_input_domain": "Arbitrary byte slices, streaming chunk boundaries, explicit endianness and padding",
-      "error_categories": ["invalid_padding", "invalid_alphabet", "truncated_varint", "out_of_bounds"],
+      "error_categories": [
+        "invalid_padding",
+        "invalid_alphabet",
+        "truncated_varint",
+        "out_of_bounds"
+      ],
       "known_divergences": []
     },
     {
       "package": "std.unicode",
-      "covered_subpackages": ["std.text", "std.fmt"],
+      "covered_subpackages": [
+        "std.text",
+        "std.fmt"
+      ],
       "tier": "p0",
       "ticket": "KOV-1092",
       "suite": "unicode_text",
       "status": "planned_p0",
       "authoritative_spec": "Unicode Standard UAX #15 (Normalization), UAX #29 (Text Segmentation), UTF-8 RFC 3629",
       "independent_oracles": [
-        {"id": "ucd-official-test-vectors", "underlying_impl": "unicode-consortium-ucd"},
-        {"id": "python-unicodedata", "underlying_impl": "cpython-ucd-tables"}
+        {
+          "id": "ucd-official-test-vectors",
+          "underlying_impl": "unicode-consortium-ucd"
+        },
+        {
+          "id": "python-unicodedata",
+          "underlying_impl": "cpython-ucd-tables"
+        }
       ],
       "shared_impl_risk": "version_skew_requires_pinned_ucd_version",
       "valid_input_domain": "Locked UCD version scalar values and malformed UTF-8 byte sequences",
-      "error_categories": ["invalid_utf8", "unsupported_unicode_version"],
+      "error_categories": [
+        "invalid_utf8",
+        "unsupported_unicode_version"
+      ],
       "known_divergences": []
     },
     {
@@ -106,29 +178,53 @@
       "status": "planned_p0",
       "authoritative_spec": "IEEE 754-2019 Floating-Point Arithmetic & Kova Checked Integer Overflow Spec",
       "independent_oracles": [
-        {"id": "python-decimal-exact-rational", "underlying_impl": "cpython-mpdecimal"},
-        {"id": "glibc-libm-f64", "underlying_impl": "gnu-libm"}
+        {
+          "id": "python-decimal-exact-rational",
+          "underlying_impl": "cpython-mpdecimal"
+        },
+        {
+          "id": "glibc-libm-f64",
+          "underlying_impl": "gnu-libm"
+        }
       ],
       "shared_impl_risk": "none",
       "valid_input_domain": "IEEE-754 f32/f64 bit patterns (subnormals, +/-0.0, +/-Inf, canonical/signaling NaN) and i8..i128 boundaries",
-      "error_categories": ["ulp_exceeded", "signed_zero_mismatch", "integer_overflow"],
+      "error_categories": [
+        "ulp_exceeded",
+        "signed_zero_mismatch",
+        "integer_overflow"
+      ],
       "known_divergences": []
     },
     {
       "package": "std.crypto",
-      "covered_subpackages": ["std.tls", "std.rand"],
+      "covered_subpackages": [
+        "std.tls",
+        "std.rand"
+      ],
       "tier": "p0",
       "ticket": "KOV-1094",
       "suite": "crypto_wycheproof",
       "status": "planned_p0",
       "authoritative_spec": "NIST FIPS 180-4 / 202, RFC 8439 (ChaCha20-Poly1305), RFC 8032 (Ed25519), Project Wycheproof KAT",
       "independent_oracles": [
-        {"id": "wycheproof-official-vectors", "underlying_impl": "google-wycheproof-kat"},
-        {"id": "openssl-evp-cli", "underlying_impl": "openssl-libcrypto"}
+        {
+          "id": "wycheproof-official-vectors",
+          "underlying_impl": "google-wycheproof-kat"
+        },
+        {
+          "id": "openssl-evp-cli",
+          "underlying_impl": "openssl-libcrypto"
+        }
       ],
       "shared_impl_risk": "check_libkeel_crypto_rt_linkage_before_selecting_oracle",
       "valid_input_domain": "Deterministic KAT & Wycheproof negative vectors only (statistical fuzzing is NOT treated as constant-time proof)",
-      "error_categories": ["auth_tag_mismatch", "invalid_key_length", "invalid_signature", "non_canonical_point"],
+      "error_categories": [
+        "auth_tag_mismatch",
+        "invalid_key_length",
+        "invalid_signature",
+        "non_canonical_point"
+      ],
       "known_divergences": []
     },
     {
@@ -139,109 +235,183 @@
       "status": "planned_p1",
       "authoritative_spec": "Linear-time NFA/DFA Regular Expression Common Subset (RE2 / Rust regex non-backtracking semantics)",
       "independent_oracles": [
-        {"id": "re2-linear-oracle", "underlying_impl": "google-re2"}
+        {
+          "id": "re2-linear-oracle",
+          "underlying_impl": "google-re2"
+        }
       ],
       "shared_impl_risk": "none",
       "valid_input_domain": "Non-backtracking regex patterns (no PCRE lookaround/backreferences) and bounded inputs",
-      "error_categories": ["invalid_pattern", "complexity_limit_exceeded"],
+      "error_categories": [
+        "invalid_pattern",
+        "complexity_limit_exceeded"
+      ],
       "known_divergences": []
     },
     {
       "package": "std.url",
-      "covered_subpackages": ["std.path"],
+      "covered_subpackages": [
+        "std.path"
+      ],
       "tier": "p1",
       "ticket": "KOV-1102",
       "suite": "url_path",
       "status": "planned_p1",
       "authoritative_spec": "RFC 3986 / WHATWG URL Profile & OS-Specific Path Semantics (POSIX vs Win32)",
       "independent_oracles": [
-        {"id": "node-whatwg-url", "underlying_impl": "ada-url-v8"},
-        {"id": "python-urllib-pathlib", "underlying_impl": "cpython-urllib-pathlib"}
+        {
+          "id": "node-whatwg-url",
+          "underlying_impl": "ada-url-v8"
+        },
+        {
+          "id": "python-urllib-pathlib",
+          "underlying_impl": "cpython-urllib-pathlib"
+        }
       ],
       "shared_impl_risk": "none",
       "valid_input_domain": "URI strings, percent-encoding, and platform-tagged path strings",
-      "error_categories": ["invalid_url", "invalid_port", "invalid_percent_escape"],
+      "error_categories": [
+        "invalid_url",
+        "invalid_port",
+        "invalid_percent_escape"
+      ],
       "known_divergences": []
     },
     {
       "package": "std.time",
-      "covered_subpackages": ["std.semver"],
+      "covered_subpackages": [
+        "std.semver"
+      ],
       "tier": "p1",
       "ticket": "KOV-1103",
       "suite": "time_semver",
       "status": "planned_p1",
       "authoritative_spec": "ISO 8601 / RFC 3339 Civil Time + Pinned IANA TZDB & SemVer 2.0.0 Specification",
       "independent_oracles": [
-        {"id": "python-datetime-zoneinfo", "underlying_impl": "cpython-zoneinfo"},
-        {"id": "semver-2-spec-parser", "underlying_impl": "kova-validation-semver2-ref"}
+        {
+          "id": "python-datetime-zoneinfo",
+          "underlying_impl": "cpython-zoneinfo"
+        },
+        {
+          "id": "semver-2-spec-parser",
+          "underlying_impl": "kova-validation-semver2-ref"
+        }
       ],
       "shared_impl_risk": "tzdb_version_must_be_pinned",
       "valid_input_domain": "Leap years, DST gaps/folds, and SemVer 2.0.0 version/range strings",
-      "error_categories": ["invalid_datetime", "ambiguous_dst_time", "invalid_semver"],
+      "error_categories": [
+        "invalid_datetime",
+        "ambiguous_dst_time",
+        "invalid_semver"
+      ],
       "known_divergences": []
     },
     {
       "package": "std.csv",
-      "covered_subpackages": ["x.toml", "x.yaml", "std.config", "std.dotenv"],
+      "covered_subpackages": [
+        "x.toml",
+        "x.yaml",
+        "std.config",
+        "std.dotenv"
+      ],
       "tier": "p1",
       "ticket": "KOV-1104",
       "suite": "csv_toml_yaml",
       "status": "planned_p1",
       "authoritative_spec": "RFC 4180 (CSV), TOML v1.0.0 Spec (toml-test), YAML 1.2 Core Schema (safe non-executing)",
       "independent_oracles": [
-        {"id": "python-csv-tomllib", "underlying_impl": "cpython-csv-tomllib"}
+        {
+          "id": "python-csv-tomllib",
+          "underlying_impl": "cpython-csv-tomllib"
+        }
       ],
       "shared_impl_risk": "none",
       "valid_input_domain": "Fixed-dialect CSV, TOML v1.0 documents, and safe alias-bounded YAML",
-      "error_categories": ["unclosed_quote", "duplicate_toml_key", "alias_expansion_limit"],
+      "error_categories": [
+        "unclosed_quote",
+        "duplicate_toml_key",
+        "alias_expansion_limit"
+      ],
       "known_divergences": []
     },
     {
       "package": "std.schema",
-      "covered_subpackages": ["std.validate", "std.contracts", "std.extract"],
+      "covered_subpackages": [
+        "std.validate",
+        "std.contracts",
+        "std.extract"
+      ],
       "tier": "p1",
       "ticket": "KOV-1105",
       "suite": "json_schema",
       "status": "planned_p1",
       "authoritative_spec": "JSON Schema Draft 2020-12 Official Test Suite (offline local $ref resolver only)",
       "independent_oracles": [
-        {"id": "json-schema-official-suite", "underlying_impl": "json-schema-org-test-suite"}
+        {
+          "id": "json-schema-official-suite",
+          "underlying_impl": "json-schema-org-test-suite"
+        }
       ],
       "shared_impl_risk": "none",
       "valid_input_domain": "Supported keyword subset with deterministic offline $ref resolution",
-      "error_categories": ["schema_validation_failed", "unresolved_local_ref", "unsupported_keyword"],
+      "error_categories": [
+        "schema_validation_failed",
+        "unresolved_local_ref",
+        "unsupported_keyword"
+      ],
       "known_divergences": []
     },
     {
       "package": "std.http",
-      "covered_subpackages": ["std.net", "std.mcp"],
+      "covered_subpackages": [
+        "std.net",
+        "std.mcp"
+      ],
       "tier": "p1",
       "ticket": "KOV-1106",
       "suite": "http_wire",
       "status": "planned_p1",
       "authoritative_spec": "RFC 9110 / RFC 9112 (HTTP/1.1 Message Syntax & Framing, Smuggling Prevention)",
       "independent_oracles": [
-        {"id": "node-llhttp-parser", "underlying_impl": "nodejs-llhttp"}
+        {
+          "id": "node-llhttp-parser",
+          "underlying_impl": "nodejs-llhttp"
+        }
       ],
       "shared_impl_risk": "none",
       "valid_input_domain": "In-memory / loopback chunked and content-length framed HTTP messages",
-      "error_categories": ["conflicting_cl_te", "invalid_header_token", "header_limit_exceeded"],
+      "error_categories": [
+        "conflicting_cl_te",
+        "invalid_header_token",
+        "header_limit_exceeded"
+      ],
       "known_divergences": []
     },
     {
       "package": "std.cache",
-      "covered_subpackages": ["std.io", "std.fs"],
+      "covered_subpackages": [
+        "std.io",
+        "std.fs"
+      ],
       "tier": "p1",
       "ticket": "KOV-1107",
       "suite": "cache_io_fs",
       "status": "planned_p1",
       "authoritative_spec": "Kova Capability-Confined OsFs/MemFs & Bounded Cache Eviction State-Machine Contract",
       "independent_oracles": [
-        {"id": "pure-python-vfs-cache-model", "underlying_impl": "kova-validation-vfs-model"}
+        {
+          "id": "pure-python-vfs-cache-model",
+          "underlying_impl": "kova-validation-vfs-model"
+        }
       ],
       "shared_impl_risk": "none",
       "valid_input_domain": "Sandboxed temp-root filesystem traces and deterministic stream read/write/seek sequences",
-      "error_categories": ["capability_denied", "path_escape", "limit_exceeded", "eof"],
+      "error_categories": [
+        "capability_denied",
+        "path_escape",
+        "limit_exceeded",
+        "eof"
+      ],
       "known_divergences": []
     }
   ],
@@ -268,14 +438,18 @@
   "external_ecosystem_boundaries": [
     {
       "repository": "kova-pl/driver-tck",
-      "related_stdlib": ["std.sql"],
+      "related_stdlib": [
+        "std.sql"
+      ],
       "ownership": "external_repo_tck_do_not_duplicate",
       "integration_ticket": "KOV-1108",
       "note": "Wire-protocol database driver TCK and Toxiproxy fault tests stay in kova-pl/driver-tck; kova-validation consumes published TCK receipts only."
     },
     {
       "repository": "kova-pl/ui",
-      "related_stdlib": ["std.web"],
+      "related_stdlib": [
+        "std.web"
+      ],
       "ownership": "external_repo_tck_do_not_duplicate",
       "integration_ticket": "KOV-1108",
       "note": "GPU/UI rendering and web DOM/SSR tests remain in kova-pl/ui."

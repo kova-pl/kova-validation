@@ -59,3 +59,9 @@ jobs:
 
       - name: Evaluate VLD-S17 three-pilot mutation score & frozen regressions
         run: python3 -m vld evaluate-pilots --seed 42 --budget 20 --use-node
+
+      - name: Run Bytes / RFC 4648 / LEB128 / CRC & XXH3 P0 suite (VLD-S05)
+        run: |
+          python3 -m vld run --suite bytes_encoding_hash --use-node --receipt-out /tmp/bytes-receipt.json
+          python3 -m vld verify-receipt --receipt /tmp/bytes-receipt.json
+          python3 -m vld fuzz --suite bytes_encoding_hash --seed 42 --budget 40 --use-node
