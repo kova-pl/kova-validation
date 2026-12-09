@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Binary-framed Python zlib/gzip/deflate compress & bounded decompress worker (VLD-S04 / KOV-1090)."""
+"""Binary-framed Python zlib/gzip/deflate & safe archive path worker (VLD-S04 / KOV-1090)."""
 
 from __future__ import annotations
 
@@ -32,11 +32,11 @@ _REQ_HDR = struct.Struct("!BBI")
 
 def _wbits(codec_code: int) -> int:
     if codec_code == 1:
-        return -zlib.MAX_WBITS  # raw deflate (RFC 1951)
+        return -zlib.MAX_WBITS
     if codec_code == 2:
-        return zlib.MAX_WBITS  # zlib (RFC 1950)
+        return zlib.MAX_WBITS
     if codec_code == 3:
-        return 16 + zlib.MAX_WBITS  # gzip (RFC 1952)
+        return 16 + zlib.MAX_WBITS
     raise ValueError(f"unknown codec_code: {codec_code}")
 
 
@@ -65,6 +65,20 @@ def _decompress_bounded(codec_code: int, data: bytes, max_out: int) -> bytes:
     return out
 
 
+def _validate_safe_archive_path(raw: bytes) -> bytes:
+    if not raw:
+        raise PermissionError("unsafe_path:empty")
+    for b in raw:
+        if b <= 31 or b == 127 or b in (58, 92):
+            raise PermissionError("unsafe_path:forbidden_char")
+    segments = raw.split(b"/")
+    for seg in segments:
+        if not seg or seg in (b".", b".."):
+            raise PermissionError("unsafe_path:traversal_or_empty_segment")
+    text = raw.decode("utf-8", errors="strict")
+    return text.encode("utf-8")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--fault-mode", default="none")
@@ -78,7 +92,7 @@ def main() -> int:
         if frame is None:
             return 0
         if frame.msg_type == MSG_HELLO:
-            stdout.write(Frame(MSG_HELLO_ACK, frame.req_id, b"python.zlib,deflate,zlib,gzip").encode())
+            stdout.write(Frame(MSG_HELLO_ACK, frame.req_id, b"python.zlib,deflate,zlib,gzip,archive_path").encode())
             stdout.flush()
             continue
         if frame.msg_type == MSG_RESET:
@@ -110,10 +124,17 @@ def main() -> int:
                 elif op_code == 2:
                     dec = _decompress_bounded(codec_code, body, max_out)
                     stdout.write(Frame(MSG_EXEC_RESULT, frame.req_id, dec).encode())
+                elif op_code == 3:
+                    safe = _validate_safe_archive_path(body)
+                    stdout.write(Frame(MSG_EXEC_RESULT, frame.req_id, safe).encode())
                 else:
                     stdout.write(Frame(MSG_ERROR, frame.req_id, b"bad_request:unknown_op").encode())
             except BufferError:
                 stdout.write(Frame(MSG_ERROR, frame.req_id, b"quota_exceeded:max_output_bytes").encode())
+            except PermissionError as exc:
+                stdout.write(Frame(MSG_ERROR, frame.req_id, f"unsafe_path:{exc}".encode("utf-8")).encode())
+            except UnicodeDecodeError as exc:
+                stdout.write(Frame(MSG_ERROR, frame.req_id, f"invalid_text:{exc}".encode("utf-8")).encode())
             except Exception as exc:
                 msg = str(exc)
                 cat = "checksum_mismatch" if "incorrect data check" in msg or "incorrect length check" in msg else "malformed"

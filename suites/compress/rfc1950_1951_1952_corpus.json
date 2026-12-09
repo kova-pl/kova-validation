@@ -63,6 +63,21 @@
       "case_id": "comp-invalid-gzip-quota-exceeded-bomb",
       "validity": "invalid",
       "input_hex": "0203000000401f8b080000000000020373741c0523190000f41f126600020000"
+    },
+    {
+      "case_id": "comp-archive-path-valid-nested",
+      "validity": "valid",
+      "input_hex": "030400010000706b672f7372632f6d61696e2e6b6f7661"
+    },
+    {
+      "case_id": "comp-archive-path-reject-dotdot",
+      "validity": "invalid",
+      "input_hex": "0304000100002e2e2f6574632f706173737764"
+    },
+    {
+      "case_id": "comp-archive-path-reject-drive-colon",
+      "validity": "invalid",
+      "input_hex": "030400010000433a5c57696e646f77735c77696e2e696e69"
     }
   ]
 }

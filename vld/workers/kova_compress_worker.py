@@ -2,8 +2,8 @@
 """Binary-framed native Kova std.compress worker (VLD-S04 / KOV-1090).
 
 Binary request payload (6-byte header + raw bytes):
-  - byte 0: op (1 = compress, 2 = decompress)
-  - byte 1: codec (1 = deflate, 2 = zlib, 3 = gzip)
+  - byte 0: op (1 = compress, 2 = decompress, 3 = validate_path)
+  - byte 1: codec (1 = deflate, 2 = zlib, 3 = gzip, 4 = archive)
   - bytes 2..6: max_output_bytes (uint32 big-endian)
   - bytes 6..end: raw payload bytes
 """
@@ -35,8 +35,8 @@ from vld.worker import (  # noqa: E402
     read_frame_blocking,
 )
 
-_OPS = {1: "compress", 2: "decompress"}
-_CODECS = {1: "deflate", 2: "zlib", 3: "gzip"}
+_OPS = {1: "compress", 2: "decompress", 3: "validate_path"}
+_CODECS = {1: "deflate", 2: "zlib", 3: "gzip", 4: "archive"}
 _REQ_HDR = struct.Struct("!BBI")
 
 
@@ -85,7 +85,7 @@ def main() -> int:
                 return 0
             if frame.msg_type == MSG_HELLO:
                 stdout.write(
-                    Frame(MSG_HELLO_ACK, frame.req_id, b"kova.std.compress,deflate,zlib,gzip").encode()
+                    Frame(MSG_HELLO_ACK, frame.req_id, b"kova.std.compress,deflate,zlib,gzip,archive_path").encode()
                 )
                 stdout.flush()
                 continue

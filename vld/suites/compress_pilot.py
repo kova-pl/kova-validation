@@ -71,6 +71,23 @@ def _ref_decompress_bounded(codec_code: int, raw: bytes, max_out: int) -> Observ
         return Observation(oid, "reject", error_category=cat, detail=msg)
 
 
+def _ref_validate_safe_archive_path(raw: bytes) -> Observation:
+    oid = "inproc-zlib-reference"
+    if not raw:
+        return Observation(oid, "reject", error_category="unsafe_path", detail="empty")
+    for b in raw:
+        if b <= 31 or b == 127 or b in (58, 92):
+            return Observation(oid, "reject", error_category="unsafe_path", detail="forbidden_char")
+    for seg in raw.split(b"/"):
+        if not seg or seg in (b".", b".."):
+            return Observation(oid, "reject", error_category="unsafe_path", detail="traversal")
+    try:
+        raw.decode("utf-8", errors="strict")
+    except UnicodeDecodeError as exc:
+        return Observation(oid, "reject", error_category="invalid_text", detail=str(exc))
+    return Observation(oid, "ok", value=raw)
+
+
 def _exec_compress_worker(
     client: IsolatedWorkerClient,
     oracle_id: str,
@@ -293,18 +310,22 @@ def _evaluate_single_compress_request(
             )
         return ComparisonVerdict("match", "ok", "roundtrip_interop")
 
-    # op_code == 2: Decompress arbitrary / corrupted / bomb bitstream with bounded quota
-    target_obs = _exec_compress_worker(target_client, target_oracle_id, 2, codec_code, max_out, body)
-    refs = [_ref_decompress_bounded(codec_code, body, max_out)]
+    # op_code == 2 (bounded decompress) or op_code == 3 (safe archive path validation)
+    target_obs = _exec_compress_worker(target_client, target_oracle_id, op_code, codec_code, max_out, body)
+    refs = [
+        _ref_validate_safe_archive_path(body)
+        if op_code == 3
+        else _ref_decompress_bounded(codec_code, body, max_out)
+    ]
     if py_ref_client is not None:
         py_obs = _exec_compress_worker(
-            py_ref_client, "python-stdlib-compress", 2, codec_code, max_out, body
+            py_ref_client, "python-stdlib-compress", op_code, codec_code, max_out, body
         )
         if py_obs.outcome != "infra_error":
             refs.append(py_obs)
     if node_client is not None:
         node_obs = _exec_compress_worker(
-            node_client, "node-zlib-compress", 2, codec_code, max_out, body
+            node_client, "node-zlib-compress", op_code, codec_code, max_out, body
         )
         if node_obs.outcome != "infra_error":
             refs.append(node_obs)

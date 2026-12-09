@@ -47,7 +47,7 @@ class TestS04CompressPilot(unittest.TestCase):
             use_node_oracle=bool(shutil.which("node")),
         )
         self.assertEqual(corpus_report.exit_code(), 0)
-        self.assertEqual(corpus_report.matched, 12)
+        self.assertEqual(corpus_report.matched, 15)
 
         fuzz_report = run_compress_pilot(
             REPO_ROOT,
@@ -73,7 +73,7 @@ class TestS04CompressPilot(unittest.TestCase):
         )
         self.assertEqual(report.target_oracle, "kova-std-compress")
         self.assertEqual(report.exit_code(), 0)
-        self.assertEqual(report.matched, 12)
+        self.assertEqual(report.matched, 15)
 
     def test_fault_injection_caught_minimized_and_replayed(self) -> None:
         report = run_compress_pilot(

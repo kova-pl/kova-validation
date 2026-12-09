@@ -1,5 +1,5 @@
-//! Black-box Kova std.compress roundtrip, cross-impl interop & quota harness (VLD-S04 / KOV-1090).
-//! CLI args: <root_dir> <op: compress|decompress> <codec: deflate|zlib|gzip> <max_out_bytes> <in_file> <out_file> <err_file>
+//! Black-box Kova std.compress roundtrip, cross-impl interop, quota & safe archive path harness (VLD-S04 / KOV-1090).
+//! CLI args: <root_dir> <op: compress|decompress|validate_path> <codec: deflate|zlib|gzip|archive> <max_out_bytes> <in_file> <out_file> <err_file>
 
 package main
 
@@ -11,6 +11,7 @@ import std.compress.{
     deflate_decompress_bytes,
     gzip_compress_bytes,
     gzip_decompress_bytes,
+    validate_safe_archive_path_range,
     zlib_compress_bytes,
     zlib_decompress_bytes,
 }
@@ -91,6 +92,23 @@ fn main() -> void {
         return
     }
 
+    if op == "validate_path" {
+        let safe = validate_safe_archive_path_range(input, 0, input.len(), false) catch e {
+            input.destroy()
+            write_err(fs, err_file, err_tag(e))
+            exit(1)
+            return
+        }
+        input.destroy()
+        fs.write_all(out_file, safe) catch {
+            write_err(fs, err_file, "io_write")
+            exit(1)
+            return
+        }
+        exit(0)
+        return
+    }
+
     if op == "compress" {
         let compressed = do_compress(codec, input) catch e {
             input.destroy()
@@ -98,8 +116,8 @@ fn main() -> void {
             exit(1)
             return
         }
-        let check_Limit = if input.len() + 64 > max_bytes { input.len() + 64 } else { max_bytes }
-        let roundtripped = do_decompress(codec, compressed, check_Limit) catch e {
+        let check_limit = if input.len() + 64 > max_bytes { input.len() + 64 } else { max_bytes }
+        let roundtripped = do_decompress(codec, compressed, check_limit) catch e {
             compressed.destroy()
             input.destroy()
             write_err(fs, err_file, "self_roundtrip_" + err_tag(e))

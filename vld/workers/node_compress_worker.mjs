@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Binary-framed Node.js node:zlib compress & bounded decompress oracle worker (VLD-S04 / KOV-1090).
+// Binary-framed Node.js node:zlib & archive safe-path oracle worker (VLD-S04 / KOV-1090).
 
 import zlib from "node:zlib";
 
@@ -54,6 +54,24 @@ function decompressBytes(codecCode, body, maxOut) {
   return res.buffer;
 }
 
+function validateSafeArchivePath(body) {
+  if (body.length === 0) throw new Error("unsafe_path:empty");
+  for (let i = 0; i < body.length; i++) {
+    const b = body[i];
+    if (b <= 31 || b === 127 || b === 58 || b === 92) {
+      throw new Error("unsafe_path:forbidden_char");
+    }
+  }
+  const text = new TextDecoder("utf-8", { fatal: true }).decode(body);
+  const segs = text.split("/");
+  for (const seg of segs) {
+    if (!seg || seg === "." || seg === "..") {
+      throw new Error("unsafe_path:traversal");
+    }
+  }
+  return Buffer.from(text, "utf8");
+}
+
 let pending = Buffer.alloc(0);
 
 process.stdin.on("data", (chunk) => {
@@ -69,7 +87,7 @@ process.stdin.on("data", (chunk) => {
     pending = pending.subarray(HEADER_SIZE + payloadLen);
 
     if (msgType === MSG_HELLO) {
-      process.stdout.write(encodeFrame(MSG_HELLO_ACK, reqId, Buffer.from("node.zlib,deflate,zlib,gzip", "utf8")));
+      process.stdout.write(encodeFrame(MSG_HELLO_ACK, reqId, Buffer.from("node.zlib,deflate,zlib,gzip,archive_path", "utf8")));
     } else if (msgType === MSG_RESET) {
       process.stdout.write(encodeFrame(MSG_RESET_ACK, reqId, Buffer.alloc(0)));
     } else if (msgType === MSG_SHUTDOWN) {
@@ -90,12 +108,19 @@ process.stdin.on("data", (chunk) => {
         } else if (opCode === 2) {
           const out = decompressBytes(codecCode, body, maxOut);
           process.stdout.write(encodeFrame(MSG_EXEC_RESULT, reqId, out));
+        } else if (opCode === 3) {
+          const out = validateSafeArchivePath(body);
+          process.stdout.write(encodeFrame(MSG_EXEC_RESULT, reqId, out));
         } else {
           process.stdout.write(encodeFrame(MSG_ERROR, reqId, Buffer.from("bad_request:op", "utf8")));
         }
       } catch (err) {
         const msg = String(err.code || err.message || err);
-        const cat = msg.includes("ERR_BUFFER_TOO_LARGE") ? "quota_exceeded" : "malformed";
+        const cat = msg.includes("ERR_BUFFER_TOO_LARGE")
+          ? "quota_exceeded"
+          : msg.startsWith("unsafe_path")
+          ? "unsafe_path"
+          : "malformed";
         process.stdout.write(encodeFrame(MSG_ERROR, reqId, Buffer.from(`${cat}:${msg}`, "utf8")));
       }
     }
