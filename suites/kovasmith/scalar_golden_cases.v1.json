@@ -1,0 +1,647 @@
+{
+  "schema_version": "kova.vld.kovasmith_scalar_golden.v1",
+  "cases": [
+    {
+      "case_id": "golden-01-trunc-toward-zero-div-rem",
+      "expected_outcome": "Pass",
+      "expected_value_str": "-302",
+      "program": {
+        "schema_version": "kova.vld.kovasmith_program.v1",
+        "program_id": "golden-01-trunc-toward-zero-div-rem",
+        "profile": "v1_deterministic_scalar",
+        "fuel_budget": {"max_loop_steps": 16, "max_call_depth": 8, "max_eval_ops": 1024},
+        "entry_fn": "ks_entry",
+        "expected_contract": {"outcome": "Pass", "return_type": "i64"},
+        "functions": [
+          {
+            "name": "ks_entry",
+            "params": [],
+            "return_type": "i64",
+            "effects": {"pure": true, "no_alloc": true, "no_suspend": true},
+            "body": [
+              {
+                "stmt": "let",
+                "name": "q",
+                "type": "i64",
+                "mutable": false,
+                "init": {
+                  "kind": "binary",
+                  "op": "/",
+                  "type": "i64",
+                  "lhs": {"kind": "const", "type": "i64", "value": -17},
+                  "rhs": {"kind": "const", "type": "i64", "value": 5}
+                }
+              },
+              {
+                "stmt": "let",
+                "name": "r",
+                "type": "i64",
+                "mutable": false,
+                "init": {
+                  "kind": "binary",
+                  "op": "%",
+                  "type": "i64",
+                  "lhs": {"kind": "const", "type": "i64", "value": -17},
+                  "rhs": {"kind": "const", "type": "i64", "value": 5}
+                }
+              },
+              {
+                "stmt": "return",
+                "value": {
+                  "kind": "binary",
+                  "op": "+",
+                  "type": "i64",
+                  "lhs": {
+                    "kind": "binary",
+                    "op": "*",
+                    "type": "i64",
+                    "lhs": {"kind": "var", "name": "q", "type": "i64"},
+                    "rhs": {"kind": "const", "type": "i64", "value": 100}
+                  },
+                  "rhs": {"kind": "var", "name": "r", "type": "i64"}
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "golden-02-all-int-widths-shifts-bitwise-lossy-casts",
+      "expected_outcome": "Pass",
+      "expected_value_str": "402",
+      "program": {
+        "schema_version": "kova.vld.kovasmith_program.v1",
+        "program_id": "golden-02-all-int-widths-shifts-bitwise-lossy-casts",
+        "profile": "v1_deterministic_scalar",
+        "fuel_budget": {"max_loop_steps": 16, "max_call_depth": 8, "max_eval_ops": 1024},
+        "entry_fn": "ks_entry",
+        "expected_contract": {"outcome": "Pass", "return_type": "i64"},
+        "functions": [
+          {
+            "name": "ks_entry",
+            "params": [],
+            "return_type": "i64",
+            "effects": {"pure": true, "no_alloc": true, "no_suspend": true},
+            "body": [
+              {
+                "stmt": "let",
+                "name": "u8_shl",
+                "type": "u8",
+                "mutable": false,
+                "init": {
+                  "kind": "binary",
+                  "op": "<<",
+                  "type": "u8",
+                  "lhs": {"kind": "const", "type": "u8", "value": 200},
+                  "rhs": {"kind": "const", "type": "u8", "value": 1}
+                }
+              },
+              {
+                "stmt": "let",
+                "name": "i8_shr",
+                "type": "i8",
+                "mutable": false,
+                "init": {
+                  "kind": "binary",
+                  "op": ">>",
+                  "type": "i8",
+                  "lhs": {"kind": "const", "type": "i8", "value": -8},
+                  "rhs": {"kind": "const", "type": "i8", "value": 2}
+                }
+              },
+              {
+                "stmt": "let",
+                "name": "u8_lossy",
+                "type": "u8",
+                "mutable": false,
+                "init": {
+                  "kind": "cast",
+                  "mode": "trunc_lossy",
+                  "type": "u8",
+                  "operand": {"kind": "const", "type": "i64", "value": -3}
+                }
+              },
+              {
+                "stmt": "let",
+                "name": "inv_u8",
+                "type": "u8",
+                "mutable": false,
+                "init": {
+                  "kind": "unary",
+                  "op": "~",
+                  "type": "u8",
+                  "operand": {"kind": "const", "type": "u8", "value": 248}
+                }
+              },
+              {
+                "stmt": "return",
+                "value": {
+                  "kind": "binary",
+                  "op": "+",
+                  "type": "i64",
+                  "lhs": {
+                    "kind": "binary",
+                    "op": "+",
+                    "type": "i64",
+                    "lhs": {"kind": "cast", "mode": "widen_lossless", "type": "i64", "operand": {"kind": "var", "name": "u8_shl", "type": "u8"}},
+                    "rhs": {"kind": "cast", "mode": "widen_lossless", "type": "i64", "operand": {"kind": "var", "name": "i8_shr", "type": "i8"}}
+                  },
+                  "rhs": {
+                    "kind": "binary",
+                    "op": "+",
+                    "type": "i64",
+                    "lhs": {"kind": "cast", "mode": "widen_lossless", "type": "i64", "operand": {"kind": "var", "name": "u8_lossy", "type": "u8"}},
+                    "rhs": {"kind": "cast", "mode": "widen_lossless", "type": "i64", "operand": {"kind": "var", "name": "inv_u8", "type": "u8"}}
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "golden-03-u8-checked-overflow-trap",
+      "expected_outcome": "RuntimeTrap",
+      "expected_trap": "arithmetic_overflow",
+      "program": {
+        "schema_version": "kova.vld.kovasmith_program.v1",
+        "program_id": "golden-03-u8-checked-overflow-trap",
+        "profile": "v1_deterministic_scalar",
+        "fuel_budget": {"max_loop_steps": 16, "max_call_depth": 4, "max_eval_ops": 512},
+        "entry_fn": "ks_entry",
+        "expected_contract": {"outcome": "RuntimeTrap", "return_type": "u8", "expected_trap": "arithmetic_overflow"},
+        "functions": [
+          {
+            "name": "ks_entry",
+            "params": [],
+            "return_type": "u8",
+            "effects": {"pure": true, "no_alloc": true, "no_suspend": true},
+            "body": [
+              {
+                "stmt": "return",
+                "value": {
+                  "kind": "binary",
+                  "op": "+",
+                  "type": "u8",
+                  "lhs": {"kind": "const", "type": "u8", "value": 255},
+                  "rhs": {"kind": "const", "type": "u8", "value": 1}
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "golden-04-i8-checked-overflow-trap",
+      "expected_outcome": "RuntimeTrap",
+      "expected_trap": "arithmetic_overflow",
+      "program": {
+        "schema_version": "kova.vld.kovasmith_program.v1",
+        "program_id": "golden-04-i8-checked-overflow-trap",
+        "profile": "v1_deterministic_scalar",
+        "fuel_budget": {"max_loop_steps": 16, "max_call_depth": 4, "max_eval_ops": 512},
+        "entry_fn": "ks_entry",
+        "expected_contract": {"outcome": "RuntimeTrap", "return_type": "i8", "expected_trap": "arithmetic_overflow"},
+        "functions": [
+          {
+            "name": "ks_entry",
+            "params": [],
+            "return_type": "i8",
+            "effects": {"pure": true, "no_alloc": true, "no_suspend": true},
+            "body": [
+              {
+                "stmt": "return",
+                "value": {
+                  "kind": "binary",
+                  "op": "+",
+                  "type": "i8",
+                  "lhs": {"kind": "const", "type": "i8", "value": 127},
+                  "rhs": {"kind": "const", "type": "i8", "value": 1}
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "golden-05-div-by-zero-trap",
+      "expected_outcome": "RuntimeTrap",
+      "expected_trap": "division_by_zero",
+      "program": {
+        "schema_version": "kova.vld.kovasmith_program.v1",
+        "program_id": "golden-05-div-by-zero-trap",
+        "profile": "v1_deterministic_scalar",
+        "fuel_budget": {"max_loop_steps": 16, "max_call_depth": 4, "max_eval_ops": 512},
+        "entry_fn": "ks_entry",
+        "expected_contract": {"outcome": "RuntimeTrap", "return_type": "i64", "expected_trap": "division_by_zero"},
+        "functions": [
+          {
+            "name": "ks_entry",
+            "params": [],
+            "return_type": "i64",
+            "effects": {"pure": true, "no_alloc": true, "no_suspend": true},
+            "body": [
+              {
+                "stmt": "let",
+                "name": "z",
+                "type": "i64",
+                "mutable": false,
+                "init": {
+                  "kind": "binary",
+                  "op": "-",
+                  "type": "i64",
+                  "lhs": {"kind": "const", "type": "i64", "value": 7},
+                  "rhs": {"kind": "const", "type": "i64", "value": 7}
+                }
+              },
+              {
+                "stmt": "return",
+                "value": {
+                  "kind": "binary",
+                  "op": "/",
+                  "type": "i64",
+                  "lhs": {"kind": "const", "type": "i64", "value": 100},
+                  "rhs": {"kind": "var", "name": "z", "type": "i64"}
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "golden-06-int64-min-div-neg1-trap",
+      "expected_outcome": "RuntimeTrap",
+      "expected_trap": "signed_division_overflow",
+      "program": {
+        "schema_version": "kova.vld.kovasmith_program.v1",
+        "program_id": "golden-06-int64-min-div-neg1-trap",
+        "profile": "v1_deterministic_scalar",
+        "fuel_budget": {"max_loop_steps": 16, "max_call_depth": 4, "max_eval_ops": 512},
+        "entry_fn": "ks_entry",
+        "expected_contract": {"outcome": "RuntimeTrap", "return_type": "i64", "expected_trap": "signed_division_overflow"},
+        "functions": [
+          {
+            "name": "ks_entry",
+            "params": [],
+            "return_type": "i64",
+            "effects": {"pure": true, "no_alloc": true, "no_suspend": true},
+            "body": [
+              {
+                "stmt": "let",
+                "name": "m",
+                "type": "i64",
+                "mutable": false,
+                "init": {"kind": "const", "type": "i64", "value": "-9223372036854775808"}
+              },
+              {
+                "stmt": "return",
+                "value": {
+                  "kind": "binary",
+                  "op": "/",
+                  "type": "i64",
+                  "lhs": {"kind": "var", "name": "m", "type": "i64"},
+                  "rhs": {"kind": "const", "type": "i64", "value": -1}
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "golden-07-int64-min-mod-neg1-zero-no-trap",
+      "expected_outcome": "Pass",
+      "expected_value_str": "0",
+      "program": {
+        "schema_version": "kova.vld.kovasmith_program.v1",
+        "program_id": "golden-07-int64-min-mod-neg1-zero-no-trap",
+        "profile": "v1_deterministic_scalar",
+        "fuel_budget": {"max_loop_steps": 16, "max_call_depth": 4, "max_eval_ops": 512},
+        "entry_fn": "ks_entry",
+        "expected_contract": {"outcome": "Pass", "return_type": "i64"},
+        "functions": [
+          {
+            "name": "ks_entry",
+            "params": [],
+            "return_type": "i64",
+            "effects": {"pure": true, "no_alloc": true, "no_suspend": true},
+            "body": [
+              {
+                "stmt": "let",
+                "name": "m",
+                "type": "i64",
+                "mutable": false,
+                "init": {"kind": "const", "type": "i64", "value": "-9223372036854775808"}
+              },
+              {
+                "stmt": "return",
+                "value": {
+                  "kind": "binary",
+                  "op": "%",
+                  "type": "i64",
+                  "lhs": {"kind": "var", "name": "m", "type": "i64"},
+                  "rhs": {"kind": "const", "type": "i64", "value": -1}
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "golden-08-shift-out-of-bounds-trap",
+      "expected_outcome": "RuntimeTrap",
+      "expected_trap": "shift_out_of_bounds",
+      "program": {
+        "schema_version": "kova.vld.kovasmith_program.v1",
+        "program_id": "golden-08-shift-out-of-bounds-trap",
+        "profile": "v1_deterministic_scalar",
+        "fuel_budget": {"max_loop_steps": 16, "max_call_depth": 4, "max_eval_ops": 512},
+        "entry_fn": "ks_entry",
+        "expected_contract": {"outcome": "RuntimeTrap", "return_type": "u8", "expected_trap": "shift_out_of_bounds"},
+        "functions": [
+          {
+            "name": "ks_entry",
+            "params": [],
+            "return_type": "u8",
+            "effects": {"pure": true, "no_alloc": true, "no_suspend": true},
+            "body": [
+              {
+                "stmt": "return",
+                "value": {
+                  "kind": "binary",
+                  "op": "<<",
+                  "type": "u8",
+                  "lhs": {"kind": "const", "type": "u8", "value": 1},
+                  "rhs": {"kind": "const", "type": "u8", "value": 8}
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "golden-09-checked-narrow-out-of-range-trap",
+      "expected_outcome": "RuntimeTrap",
+      "expected_trap": "narrow_out_of_range",
+      "program": {
+        "schema_version": "kova.vld.kovasmith_program.v1",
+        "program_id": "golden-09-checked-narrow-out-of-range-trap",
+        "profile": "v1_deterministic_scalar",
+        "fuel_budget": {"max_loop_steps": 16, "max_call_depth": 4, "max_eval_ops": 512},
+        "entry_fn": "ks_entry",
+        "expected_contract": {"outcome": "RuntimeTrap", "return_type": "u8", "expected_trap": "narrow_out_of_range"},
+        "functions": [
+          {
+            "name": "ks_entry",
+            "params": [],
+            "return_type": "u8",
+            "effects": {"pure": true, "no_alloc": true, "no_suspend": true},
+            "body": [
+              {
+                "stmt": "return",
+                "value": {
+                  "kind": "cast",
+                  "mode": "checked_narrow",
+                  "type": "u8",
+                  "operand": {"kind": "const", "type": "i64", "value": 300}
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "golden-10-short-circuit-avoids-rhs-div-zero-trap",
+      "expected_outcome": "Pass",
+      "expected_value_str": "true",
+      "program": {
+        "schema_version": "kova.vld.kovasmith_program.v1",
+        "program_id": "golden-10-short-circuit-avoids-rhs-div-zero-trap",
+        "profile": "v1_deterministic_scalar",
+        "fuel_budget": {"max_loop_steps": 16, "max_call_depth": 4, "max_eval_ops": 512},
+        "entry_fn": "ks_entry",
+        "expected_contract": {"outcome": "Pass", "return_type": "bool"},
+        "functions": [
+          {
+            "name": "ks_entry",
+            "params": [],
+            "return_type": "bool",
+            "effects": {"pure": true, "no_alloc": true, "no_suspend": true},
+            "body": [
+              {
+                "stmt": "let",
+                "name": "a",
+                "type": "bool",
+                "mutable": false,
+                "init": {
+                  "kind": "binary",
+                  "op": "&&",
+                  "type": "bool",
+                  "lhs": {"kind": "const", "type": "bool", "value": false},
+                  "rhs": {
+                    "kind": "binary",
+                    "op": "==",
+                    "type": "bool",
+                    "lhs": {
+                      "kind": "binary",
+                      "op": "/",
+                      "type": "i64",
+                      "lhs": {"kind": "const", "type": "i64", "value": 1},
+                      "rhs": {"kind": "const", "type": "i64", "value": 0}
+                    },
+                    "rhs": {"kind": "const", "type": "i64", "value": 0}
+                  }
+                }
+              },
+              {
+                "stmt": "let",
+                "name": "b",
+                "type": "bool",
+                "mutable": false,
+                "init": {
+                  "kind": "binary",
+                  "op": "||",
+                  "type": "bool",
+                  "lhs": {"kind": "const", "type": "bool", "value": true},
+                  "rhs": {
+                    "kind": "binary",
+                    "op": "==",
+                    "type": "bool",
+                    "lhs": {
+                      "kind": "binary",
+                      "op": "/",
+                      "type": "i64",
+                      "lhs": {"kind": "const", "type": "i64", "value": 1},
+                      "rhs": {"kind": "const", "type": "i64", "value": 0}
+                    },
+                    "rhs": {"kind": "const", "type": "i64", "value": 0}
+                  }
+                }
+              },
+              {
+                "stmt": "return",
+                "value": {
+                  "kind": "binary",
+                  "op": "&&",
+                  "type": "bool",
+                  "lhs": {"kind": "unary", "op": "!", "type": "bool", "operand": {"kind": "var", "name": "a", "type": "bool"}},
+                  "rhs": {"kind": "var", "name": "b", "type": "bool"}
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "golden-11-bounded-loop-call-and-unique-handoff",
+      "expected_outcome": "Pass",
+      "expected_value_str": "42",
+      "program": {
+        "schema_version": "kova.vld.kovasmith_program.v1",
+        "program_id": "golden-11-bounded-loop-call-and-unique-handoff",
+        "profile": "v1_deterministic_scalar",
+        "fuel_budget": {"max_loop_steps": 64, "max_call_depth": 8, "max_eval_ops": 4096},
+        "entry_fn": "ks_entry",
+        "resources": [{"name": "LinearTicket", "payload_type": "i32"}],
+        "expected_contract": {"outcome": "Pass", "return_type": "i64"},
+        "functions": [
+          {
+            "name": "redeem_ticket",
+            "params": [{"name": "tok", "type": "LinearTicket", "is_move": true}],
+            "return_type": "i64",
+            "effects": {"pure": true, "no_alloc": true, "no_suspend": true},
+            "body": [
+              {
+                "stmt": "let",
+                "name": "raw",
+                "type": "i32",
+                "mutable": false,
+                "init": {
+                  "kind": "consume_unique",
+                  "resource": "LinearTicket",
+                  "type": "i32",
+                  "target": {"kind": "move_var", "name": "tok", "type": "LinearTicket"}
+                }
+              },
+              {
+                "stmt": "return",
+                "value": {"kind": "cast", "mode": "widen_lossless", "type": "i64", "operand": {"kind": "var", "name": "raw", "type": "i32"}}
+              }
+            ]
+          },
+          {
+            "name": "ks_entry",
+            "params": [],
+            "return_type": "i64",
+            "effects": {"pure": true, "no_alloc": true, "no_suspend": true},
+            "body": [
+              {"stmt": "let", "name": "acc", "type": "i64", "mutable": true, "init": {"kind": "const", "type": "i64", "value": 0}},
+              {"stmt": "let", "name": "i", "type": "i64", "mutable": true, "init": {"kind": "const", "type": "i64", "value": 1}},
+              {
+                "stmt": "bounded_while",
+                "max_iters": 16,
+                "cond": {
+                  "kind": "binary",
+                  "op": "<=",
+                  "type": "bool",
+                  "lhs": {"kind": "var", "name": "i", "type": "i64"},
+                  "rhs": {"kind": "const", "type": "i64", "value": 5}
+                },
+                "body": [
+                  {
+                    "stmt": "assign",
+                    "name": "acc",
+                    "value": {"kind": "binary", "op": "+", "type": "i64", "lhs": {"kind": "var", "name": "acc", "type": "i64"}, "rhs": {"kind": "var", "name": "i", "type": "i64"}}
+                  },
+                  {
+                    "stmt": "assign",
+                    "name": "i",
+                    "value": {"kind": "binary", "op": "+", "type": "i64", "lhs": {"kind": "var", "name": "i", "type": "i64"}, "rhs": {"kind": "const", "type": "i64", "value": 1}}
+                  }
+                ]
+              },
+              {
+                "stmt": "let",
+                "name": "t",
+                "type": "LinearTicket",
+                "mutable": false,
+                "init": {"kind": "acquire_unique", "resource": "LinearTicket", "type": "LinearTicket", "payload": {"kind": "const", "type": "i32", "value": 27}}
+              },
+              {
+                "stmt": "return",
+                "value": {
+                  "kind": "binary",
+                  "op": "+",
+                  "type": "i64",
+                  "lhs": {"kind": "var", "name": "acc", "type": "i64"},
+                  "rhs": {"kind": "call", "callee": "redeem_ticket", "type": "i64", "args": [{"kind": "move_var", "name": "t", "type": "LinearTicket"}]}
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "golden-12-deterministic-ieee754-f64-subset",
+      "expected_outcome": "Pass",
+      "expected_value_str": "f64:0x401c000000000000",
+      "program": {
+        "schema_version": "kova.vld.kovasmith_program.v1",
+        "program_id": "golden-12-deterministic-ieee754-f64-subset",
+        "profile": "v1_deterministic_scalar",
+        "fuel_budget": {"max_loop_steps": 16, "max_call_depth": 4, "max_eval_ops": 512},
+        "entry_fn": "ks_entry",
+        "expected_contract": {"outcome": "Pass", "return_type": "f64"},
+        "functions": [
+          {
+            "name": "ks_entry",
+            "params": [],
+            "return_type": "f64",
+            "effects": {"pure": true, "no_alloc": true, "no_suspend": true},
+            "body": [
+              {
+                "stmt": "let",
+                "name": "sum",
+                "type": "f64",
+                "mutable": false,
+                "init": {
+                  "kind": "binary",
+                  "op": "+",
+                  "type": "f64",
+                  "lhs": {"kind": "const", "type": "f64", "value": 1.5},
+                  "rhs": {"kind": "const", "type": "f64", "value": 2.25}
+                }
+              },
+              {
+                "stmt": "return",
+                "value": {
+                  "kind": "binary",
+                  "op": "-",
+                  "type": "f64",
+                  "lhs": {
+                    "kind": "binary",
+                    "op": "*",
+                    "type": "f64",
+                    "lhs": {"kind": "var", "name": "sum", "type": "f64"},
+                    "rhs": {"kind": "const", "type": "f64", "value": 2.0}
+                  },
+                  "rhs": {"kind": "const", "type": "f64", "value": 0.5}
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}
