@@ -274,6 +274,7 @@ def compile_and_run_lifecycle_kova(
             if bp.returncode != 0 or not tb.is_file():
                 return EvalResult(outcome="CompileReject", return_type="String", trap=bp.stderr.strip()[:240])
             tb.chmod(0o755)
+            inputs.verify_current()
             tb.replace(bin_path)
 
     rp = subprocess.run([str(bin_path)], capture_output=True, text=True, timeout=5.0)

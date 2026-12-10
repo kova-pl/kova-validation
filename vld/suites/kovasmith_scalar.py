@@ -228,8 +228,7 @@ def run_kovasmith_scalar_suite(
 
     locks = reg.lock_manifest()
     if build_inputs is not None:
-        if KovaBuildInputs.from_compiler(build_inputs.compiler) != build_inputs:
-            raise RuntimeError("Kova compiler or SDK changed during the scalar run")
+        build_inputs.verify_current()
         locks["oracles"][target_id]["build"] = build_inputs.metadata()
     return PilotRunReport(
         suite="kovasmith_scalar",

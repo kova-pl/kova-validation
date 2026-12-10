@@ -348,6 +348,7 @@ def compile_and_run_kova_program(
                     trap=bproc.stderr.strip()[:240],
                 )
             tmp_bin.chmod(0o755)
+            inputs.verify_current()
             tmp_bin.replace(bin_path)
 
     rproc = subprocess.run(

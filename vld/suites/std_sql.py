@@ -93,8 +93,7 @@ def _target(compiler: Path):
             return Observation(TARGET, "infra_error", detail=f"SQL harness exited {proc.returncode}: {proc.stderr!r}")
 
     yield observe, locks
-    if KovaBuildInputs.from_compiler(compiler) != inputs:
-        raise RuntimeError("Kova compiler or SDK changed during the SQL run")
+    inputs.verify_current()
 
 
 SQL_SUITE = BlackBoxSuite(

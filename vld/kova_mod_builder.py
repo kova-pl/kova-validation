@@ -71,5 +71,6 @@ def build_cached_kova_mod_harness(
         if proc.returncode != 0 or not tmp_out.is_file():
             raise RuntimeError(f"kova build ({mod_name}) failed: {proc.stderr.strip()}")
         tmp_out.chmod(0o755)
+        inputs.verify_current()
         tmp_out.replace(cached_bin)
         return cached_bin

@@ -286,8 +286,8 @@ def cmd_run_or_fuzz(args: argparse.Namespace, *, mode: str) -> int:
             use_node_oracle=args.use_node,
             **runner_options,
         )
-        if matrix_build is not None and KovaBuildInputs.from_compiler(matrix_build.compiler) != matrix_build:
-            raise RuntimeError("Kova compiler or SDK changed during the run")
+        if matrix_build is not None:
+            matrix_build.verify_current()
     except (OSError, ValueError, RuntimeError, KeyError, EOFError, ProtocolError, subprocess.SubprocessError) as exc:
         result = {"status": "error", "error": str(exc)}
         if driver_tck is not None:

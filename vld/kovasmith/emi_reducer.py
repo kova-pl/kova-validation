@@ -473,6 +473,7 @@ def compile_and_run_split_package_kova(
                     trap=bp.stderr.strip()[:240],
                 )
             tb.chmod(0o755)
+            inputs.verify_current()
             tb.replace(bin_path)
 
     rp = subprocess.run([str(bin_path)], capture_output=True, text=True, timeout=5.0)

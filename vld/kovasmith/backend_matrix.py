@@ -294,6 +294,7 @@ def compile_and_run_wasm_program(
                     return_type=program.expected_contract.return_type,
                     trap=bp.stderr.strip()[:240],
                 )
+            inputs.verify_current()
             tw.replace(wasm_path)
 
     np = subprocess.run(

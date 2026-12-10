@@ -57,7 +57,10 @@ class KovaBuildInputs:
                 for path in sorted(root.glob("lib*.*")):
                     if path.is_file():
                         inputs[str(path)] = compute_sha256_file(path)
-        for var in ("KOVA_STD_DIR", "KEEL_STD_DIR", "KEEL_BACKEND_RSP"):
+        for var in (
+            "KOVA_STD_DIR", "KEEL_STD_DIR", "KEEL_BACKEND_RSP", "KEEL_RT_LIB",
+            "KOVA_LLVM_BRIDGE_WORKER_EXE", "KOVA_SYSROOT_DIR", "KOVA_STATIC_TOOLCHAIN_SYSROOT",
+        ):
             if value := os.environ.get(var):
                 path = Path(value).resolve()
                 overrides[var] = str(path)
@@ -65,6 +68,13 @@ class KovaBuildInputs:
                     inputs[str(path)] = _tree_digest(path)
                 elif path.is_file():
                     inputs[str(path)] = compute_sha256_file(path)
+        for var in (
+            "KOVA_CORO_MODE", "KEEL_CORO_MODE", "KEEL_PREVIEWS", "KOVA_BOOTSTRAP_WITHOUT_RT_CORE",
+            "KOVA_CC", "KOVA_CXX", "KEEL_CC", "KEEL_CXX", "KOVA_FORCE_BUNDLED_SYSROOT",
+            "SDKROOT", "MACOSX_DEPLOYMENT_TARGET",
+        ):
+            if value := os.environ.get(var):
+                overrides[var] = value
         return cls(compiler, compute_sha256_file(compiler), _digest([inputs, overrides]))
 
     def metadata(self) -> dict[str, str]:
@@ -75,3 +85,7 @@ class KovaBuildInputs:
 
     def cache_key(self, *recipe: object) -> str:
         return _digest([str(self.compiler), self.metadata(), recipe])
+
+    def verify_current(self) -> None:
+        if self.from_compiler(self.compiler) != self:
+            raise RuntimeError("Kova compiler or SDK build inputs changed during the run")
