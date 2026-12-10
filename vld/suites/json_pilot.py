@@ -69,6 +69,7 @@ class PilotRunReport:
     failure_bundles: tuple[FailureBundle, ...]
     case_verdicts: tuple[tuple[str, str, str | None], ...] = ()
     oracle_lock_manifest: dict[str, Any] = field(default_factory=dict)
+    platform_isolated_targets: tuple[dict[str, str], ...] = ()
 
     def exit_code(self) -> int:
         if self.mismatched > 0:
@@ -78,7 +79,7 @@ class PilotRunReport:
         return 0
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        report = {
             "schema_version": "kova.vld.pilot_report.v1",
             "suite": self.suite,
             "mode": self.mode,
@@ -92,6 +93,9 @@ class PilotRunReport:
             "exit_code": self.exit_code(),
             "failure_bundles": [b.to_dict() for b in self.failure_bundles],
         }
+        if self.platform_isolated_targets:
+            report["platform_isolated_targets"] = list(self.platform_isolated_targets)
+        return report
 
 
 def _evaluate_single_json_input(

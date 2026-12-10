@@ -128,9 +128,10 @@ class ExecutionReceipt:
     outcome_receipts: tuple[OutcomeReceipt, ...]
     failure_signatures: tuple[str, ...]
     receipt_sha256: str
+    platform_isolated_targets: tuple[dict[str, str], ...] = ()
 
     def body_without_digest(self) -> dict[str, Any]:
-        return {
+        body = {
             "schema_version": EXECUTION_RECEIPT_SCHEMA,
             "receipt_id": self.receipt_id,
             "suite": self.suite,
@@ -151,6 +152,9 @@ class ExecutionReceipt:
             "outcome_receipts": [r.to_dict() for r in self.outcome_receipts],
             "failure_signatures": list(self.failure_signatures),
         }
+        if self.platform_isolated_targets:
+            body["platform_isolated_targets"] = list(self.platform_isolated_targets)
+        return body
 
     def to_dict(self) -> dict[str, Any]:
         body = self.body_without_digest()
@@ -181,6 +185,7 @@ def build_execution_receipt(
     cache_namespace: str,
     case_verdicts: list[tuple[str, str, str | None]],
     failure_signatures: tuple[str, ...] = (),
+    platform_isolated_targets: tuple[dict[str, str], ...] = (),
 ) -> ExecutionReceipt:
     """Materialize and cryptographically seal an ExecutionReceipt from suite case verdicts."""
     outcomes: list[OutcomeReceipt] = []
@@ -234,6 +239,7 @@ def build_execution_receipt(
         outcome_receipts=tuple(outcomes),
         failure_signatures=failure_signatures,
         receipt_sha256="0" * 64,
+        platform_isolated_targets=platform_isolated_targets,
     )
     digest = _sha256_hex(_canonical_json_bytes(provisional.body_without_digest()))
     return ExecutionReceipt(

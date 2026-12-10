@@ -6,7 +6,9 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
+from vld.kovasmith.lifecycle import evaluate_lifecycle_constraint_matrix, generate_lifecycle_program
 from vld.oracle import resolve_kova_binary
 from vld.replay import compute_failure_signature, load_failure_bundle, write_failure_bundle
 from vld.suites.kovasmith_lifecycle import (
@@ -29,8 +31,27 @@ def _find_optional_kova_bin() -> Path | None:
 
 
 class TestC06KovaSmithLifecycle(unittest.TestCase):
+    def test_missing_compiler_leaves_diagnostics_and_defer_execution_inconclusive(self) -> None:
+        prog, _ = generate_lifecycle_program(42, 0)
+        matrix = evaluate_lifecycle_constraint_matrix(None, prog)
+        self.assertEqual(len(matrix), 4)
+        for obligation, check in matrix.items():
+            with self.subTest(obligation=obligation):
+                self.assertEqual(check.classification, "Inconclusive")
+                self.assertFalse(check.matched_expected)
+                self.assertEqual(check.observed_codes, ())
+
+        with patch("vld.suites.kovasmith_lifecycle.resolve_kova_binary", return_value=None):
+            report = run_kovasmith_lifecycle_suite(REPO_ROOT, mode="all", budget=2)
+        self.assertEqual((report.matched, report.mismatched, report.inconclusive), (0, 0, 3))
+        self.assertEqual(report.exit_code(), 2)
+        self.assertEqual(report.oracles_used, ())
+        self.assertEqual(report.failure_bundles, ())
+
     def test_lifo_defer_ownership_and_three_negative_obligations_against_kova(self) -> None:
         kova_bin = _find_optional_kova_bin()
+        if kova_bin is None:
+            self.skipTest("Kova compiler unavailable")
         corpus_rep = run_kovasmith_lifecycle_suite(REPO_ROOT, mode="corpus", kova_binary=kova_bin)
         self.assertEqual(corpus_rep.exit_code(), 0, f"corpus verdicts: {corpus_rep.case_verdicts}")
         self.assertEqual(corpus_rep.matched, 1)
@@ -43,6 +64,8 @@ class TestC06KovaSmithLifecycle(unittest.TestCase):
 
     def test_fifo_defer_bug_false_accept_and_false_reject_detected_and_replayed(self) -> None:
         kova_bin = _find_optional_kova_bin()
+        if kova_bin is None:
+            self.skipTest("Kova compiler unavailable")
 
         # 1. Wrong LIFO -> FIFO defer cleanup order caught immediately via resource event trace
         fifo_rep = run_kovasmith_lifecycle_suite(

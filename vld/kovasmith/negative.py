@@ -75,7 +75,7 @@ class NegativeCase:
 
 @dataclass(frozen=True)
 class DiagnosticCheckVerdict:
-    classification: str  # "ExpectedReject" | "ExpectedAccept" | "FalseAccept" | "FalseRejectOnValid" | "WrongCategoryOrSpan" | "CompilerICE" | "Timeout"
+    classification: str  # ExpectedReject | ExpectedAccept | FalseAccept | FalseRejectOnValid | WrongCategoryOrSpan | CompilerICE | Timeout | Inconclusive
     matched_expected: bool
     observed_codes: tuple[str, ...] = ()
     observed_lines: tuple[int, ...] = ()
@@ -239,7 +239,10 @@ def evaluate_negative_case_with_kova(
     fault_mode: str = "none",
     timeout_s: float = 15.0,
 ) -> DiagnosticCheckVerdict:
-    """Check `case` via `kova check --format=json` (or static fallback) without matching diagnostic prose."""
+    """Check `case` via `kova check --format=json` without matching diagnostic prose."""
+    if kova_binary is None:
+        return DiagnosticCheckVerdict("Inconclusive", False, detail="kova compiler unavailable")
+
     if fault_mode == "compiler_ice":
         return DiagnosticCheckVerdict("CompilerICE", False, detail="injected_compiler_ice_signal")
     if fault_mode == "false_accept" and case.polarity == "negative":
@@ -248,21 +251,6 @@ def evaluate_negative_case_with_kova(
         return DiagnosticCheckVerdict(
             "FalseRejectOnValid", False, observed_codes=("E0202",), observed_lines=(1,), detail="injected_false_reject"
         )
-
-    if kova_binary is None:
-        # Offline fallback classifier using structural marker tags when Kova binary is unavailable
-        if case.polarity == "positive_control":
-            return DiagnosticCheckVerdict("ExpectedAccept", True)
-        for idx, line in enumerate(case.source_text.splitlines(), start=1):
-            if "KS_NEG_MARKER" in line:
-                in_span = case.expected_line_start <= idx <= case.expected_line_end
-                return DiagnosticCheckVerdict(
-                    "ExpectedReject" if in_span else "WrongCategoryOrSpan",
-                    in_span,
-                    observed_codes=(case.expected_codes[0],),
-                    observed_lines=(idx,),
-                )
-        return DiagnosticCheckVerdict("FalseAccept", False, detail="missing_negative_violation")
 
     global_cache = Path(tempfile.gettempdir()) / "vld-kova-global-cache"
     global_cache.mkdir(parents=True, exist_ok=True)

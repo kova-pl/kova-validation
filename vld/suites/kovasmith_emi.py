@@ -66,12 +66,9 @@ def build_kovasmith_emi_registry(
 def _family_to_verdict(fam: dict) -> ComparisonVerdict:
     if fam["verdict"] == "match":
         return ComparisonVerdict("match", "ok", "emi_equivalence_family")
-    return ComparisonVerdict(
-        "mismatch",
-        "reject",
-        "emi_equivalence_family",
-        reason=f"emi_divergence:variants={fam['diverging_variants']}",
-    )
+    if fam["verdict"] == "inconclusive":
+        return ComparisonVerdict("inconclusive", "unsupported", "emi_equivalence_family", fam["reason"])
+    return ComparisonVerdict("mismatch", "reject", "emi_equivalence_family", fam["reason"])
 
 
 def run_kovasmith_emi_suite(
@@ -89,8 +86,16 @@ def run_kovasmith_emi_suite(
     del target, use_node_oracle
     resolved_kova = resolve_kova_binary(kova_binary)
     reg = build_kovasmith_emi_registry(repo_root, kova_binary=resolved_kova)
-    target_id = "kova-compiler-emi-o2" if resolved_kova is not None else "kovasmith-emi-sim"
-    oracles_used = (target_id, "kovasmith-emi-equiv-oracle")
+    target_id = "kova-compiler-emi-o2"
+    oracles_used = ("kovasmith-emi-equiv-oracle",)
+    isolated_targets = ()
+    if resolved_kova is None:
+        isolated_targets = tuple(
+            {"target_id": coverage_id, "status": "toolchain_unavailable", "reason": "kova compiler unavailable"}
+            for coverage_id in (target_id, "multi_file_package_split")
+        )
+    else:
+        oracles_used = (target_id, *oracles_used)
 
     programs: list[tuple[str, KSProgram, int | None, tuple[int, ...]]] = []
     if mode in ("corpus", "all"):
@@ -107,6 +112,7 @@ def run_kovasmith_emi_suite(
 
     matched = 0
     mismatched = 0
+    inconclusive = 0
     bundles: list[FailureBundle] = []
     case_verdicts: list[tuple[str, str, str | None]] = []
     reducer = KovaSmithReducer(repo_root=repo_root)
@@ -119,21 +125,21 @@ def run_kovasmith_emi_suite(
         case_verdicts.append((cid, verdict.verdict, verdict.reason))
         if verdict.verdict == "match":
             matched += 1
+        elif verdict.verdict == "inconclusive":
+            inconclusive += 1
         else:
             mismatched += 1
             sig = compute_failure_signature("kovasmith_emi", verdict.verdict, verdict.outcome, verdict.reason or "")
-            pinned_div = tuple(fam["diverging_variants"])
 
-            def _classify_sig(cand: KSProgram, active_vars: tuple[str, ...] = pinned_div) -> str | None:
+            def _classify_sig(cand: KSProgram) -> str | None:
                 cf = evaluate_emi_equivalence_family(
                     repo_root,
                     cand,
                     kova_binary=resolved_kova,
                     fault_mode=fault_mode,
-                    only_variants=("base", *active_vars),
                 )
                 cv = _family_to_verdict(cf)
-                if cv.verdict == "match":
+                if cv.verdict != "mismatch":
                     return None
                 return compute_failure_signature("kovasmith_emi", cv.verdict, cv.outcome, cv.reason or "")
 
@@ -167,11 +173,12 @@ def run_kovasmith_emi_suite(
         matched=matched,
         mismatched=mismatched,
         disputed=0,
-        inconclusive=0,
+        inconclusive=inconclusive,
         oracles_used=oracles_used,
         failure_bundles=tuple(bundles),
         case_verdicts=tuple(case_verdicts),
         oracle_lock_manifest=reg.lock_manifest(),
+        platform_isolated_targets=isolated_targets,
     )
 
 
@@ -183,7 +190,7 @@ def replay_kovasmith_emi_failure_bundle(
     kova_binary: Path | None = None,
 ) -> ComparisonVerdict:
     prog = KSProgram.from_dict(json.loads(bytes.fromhex(bundle.input_hex).decode("utf-8")))
-    resolved_kova = resolve_kova_binary(kova_binary) if "kova-compiler-emi-o2" in bundle.oracles else None
+    resolved_kova = resolve_kova_binary(kova_binary)
     fam = evaluate_emi_equivalence_family(
         repo_root, prog, kova_binary=resolved_kova, fault_mode=fault_mode
     )

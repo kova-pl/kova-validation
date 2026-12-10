@@ -7,9 +7,10 @@ import json
 import shutil
 import sys
 from pathlib import Path
+from typing import Any
 
 from vld.comparator import ComparisonVerdict
-from vld.kovasmith.backend_matrix import evaluate_program_across_backend_matrix
+from vld.kovasmith.backend_matrix import BackendMatrixCellResult, evaluate_program_across_backend_matrix
 from vld.kovasmith.generator import generate_kovasmith_program, shrink_kovasmith_program
 from vld.kovasmith.model import KSProgram
 from vld.oracle import OracleDescriptor, OracleRegistry, resolve_kova_binary
@@ -21,6 +22,16 @@ from vld.replay import (
 from vld.suites.json_pilot import PilotRunReport
 
 KOVASMITH_BACKENDS_CONTRACT_ID = "contract.kovasmith.v1_multi_backend_opt_arch_matrix"
+
+
+class BackendMatrixRunReport(PilotRunReport):
+    def to_dict(self) -> dict[str, Any]:
+        report = super().to_dict()
+        report["case_verdicts"] = [
+            {"case_id": case_id, "verdict": verdict, "reason": reason}
+            for case_id, verdict, reason in self.case_verdicts
+        ]
+        return report
 
 
 def _file_sha256(path: Path) -> str:
@@ -84,14 +95,16 @@ def build_kovasmith_backends_registry(
     return reg
 
 
-def _cell_to_verdict(verdict_str: str, reason: str | None) -> ComparisonVerdict:
-    if verdict_str == "match":
+def _cell_to_verdict(cell: BackendMatrixCellResult) -> ComparisonVerdict:
+    if cell.verdict == "match":
         return ComparisonVerdict("match", "ok", "multi_backend_matrix")
-    if verdict_str == "disputed":
-        return ComparisonVerdict("disputed", "oracle_disagreement", "multi_backend_matrix", reason=reason)
-    if verdict_str == "unsupported":
-        return ComparisonVerdict("unsupported", "unsupported", "multi_backend_matrix", reason=reason)
-    return ComparisonVerdict("mismatch", "reject", "multi_backend_matrix", reason=reason)
+    if cell.verdict == "disputed":
+        return ComparisonVerdict("disputed", "oracle_disagreement", "multi_backend_matrix", reason=cell.reason)
+    if cell.verdict in ("unsupported", "inconclusive"):
+        timed_out = any(obs["outcome"] == "Timeout" for obs in cell.backend_observations.values())
+        outcome = "timeout" if timed_out else "unsupported"
+        return ComparisonVerdict(cell.verdict, outcome, "multi_backend_matrix", reason=cell.reason)
+    return ComparisonVerdict("mismatch", "reject", "multi_backend_matrix", reason=cell.reason)
 
 
 def run_kovasmith_backends_suite(
@@ -109,9 +122,7 @@ def run_kovasmith_backends_suite(
     del target
     resolved_kova = resolve_kova_binary(kova_binary)
     reg = build_kovasmith_backends_registry(repo_root, kova_binary=resolved_kova)
-    target_id = "kova-5backend-matrix" if resolved_kova is not None else "kovasmith-5backend-sim"
-    raw_oracles = reg.lock_manifest()["oracles"]
-    oracles_used = tuple(raw_oracles.keys() if isinstance(raw_oracles, dict) else (o["oracle_id"] for o in raw_oracles))
+    target_id = "kova-5backend-matrix"
 
     programs: list[tuple[str, KSProgram, int | None, tuple[int, ...]]] = []
     if mode in ("corpus", "all"):
@@ -133,6 +144,8 @@ def run_kovasmith_backends_suite(
     inconclusive = 0
     bundles: list[FailureBundle] = []
     case_verdicts: list[tuple[str, str, str | None]] = []
+    oracles_used: set[str] = set()
+    isolated_targets: dict[str, dict[str, str]] = {}
 
     for cid, prog, cseed, dlog in programs:
         cell = evaluate_program_across_backend_matrix(
@@ -142,7 +155,9 @@ def run_kovasmith_backends_suite(
             use_node_oracle=use_node_oracle,
             fault_mode=fault_mode,
         )
-        verdict = _cell_to_verdict(cell.verdict, cell.reason)
+        oracles_used.update(cell.oracles_used)
+        isolated_targets.update((entry["target_id"], entry) for entry in cell.platform_isolated_targets)
+        verdict = _cell_to_verdict(cell)
         case_verdicts.append((cid, verdict.verdict, verdict.reason))
         if verdict.verdict == "match":
             matched += 1
@@ -155,7 +170,7 @@ def run_kovasmith_backends_suite(
                     repo_root,
                     cand,
                     kova_binary=resolved_kova,
-                    use_node_oracle=False,
+                    use_node_oracle=use_node_oracle,
                     fault_mode=fault_mode,
                 )
                 return c.verdict == "mismatch" and (c.reason or "").split(":", 1)[0] == pfx
@@ -165,10 +180,12 @@ def run_kovasmith_backends_suite(
                 repo_root,
                 shrunk,
                 kova_binary=resolved_kova,
-                use_node_oracle=False,
+                use_node_oracle=use_node_oracle,
                 fault_mode=fault_mode,
             )
-            shrunk_v = _cell_to_verdict(shrunk_cell.verdict, shrunk_cell.reason)
+            if shrunk_cell.verdict != "mismatch" or (shrunk_cell.reason or "").split(":", 1)[0] != prefix:
+                shrunk, shrunk_cell = prog, cell
+            shrunk_v = _cell_to_verdict(shrunk_cell)
             sig = compute_failure_signature("kovasmith_backends", shrunk_v.verdict, shrunk_v.outcome, shrunk_v.reason or "")
             raw_bytes = json.dumps(shrunk.to_dict(), sort_keys=True, ensure_ascii=False).encode("utf-8")
             bundles.append(
@@ -186,7 +203,7 @@ def run_kovasmith_backends_suite(
                     decision_log=dlog,
                     contract_id=KOVASMITH_BACKENDS_CONTRACT_ID,
                     toolchain_digest=toolchain_digest,
-                    oracles=oracles_used,
+                    oracles=shrunk_cell.oracles_used,
                     replay_command="python3 -m vld replay --bundle <bundle_path>",
                 )
             )
@@ -196,7 +213,9 @@ def run_kovasmith_backends_suite(
             # `unsupported` or `inconclusive` explicitly isolated and NEVER counted as `matched`!
             inconclusive += 1
 
-    return PilotRunReport(
+    manifest = reg.lock_manifest()
+    manifest["oracles"] = {oid: desc for oid, desc in manifest["oracles"].items() if oid in oracles_used}
+    return BackendMatrixRunReport(
         suite="kovasmith_backends",
         mode=mode,
         target_oracle=target_id,
@@ -205,10 +224,11 @@ def run_kovasmith_backends_suite(
         mismatched=mismatched,
         disputed=disputed,
         inconclusive=inconclusive,
-        oracles_used=oracles_used,
+        oracles_used=tuple(sorted(oracles_used)),
         failure_bundles=tuple(bundles),
         case_verdicts=tuple(case_verdicts),
-        oracle_lock_manifest=reg.lock_manifest(),
+        oracle_lock_manifest=manifest,
+        platform_isolated_targets=tuple(isolated_targets.values()),
     )
 
 
@@ -220,12 +240,12 @@ def replay_kovasmith_backends_failure_bundle(
     kova_binary: Path | None = None,
 ) -> ComparisonVerdict:
     prog = KSProgram.from_dict(json.loads(bytes.fromhex(bundle.input_hex).decode("utf-8")))
-    resolved_kova = resolve_kova_binary(kova_binary) if "kova-llvm-o3" in bundle.oracles else None
+    resolved_kova = resolve_kova_binary(kova_binary)
     cell = evaluate_program_across_backend_matrix(
         repo_root,
         prog,
         kova_binary=resolved_kova,
-        use_node_oracle=False,
+        use_node_oracle="kovasmith-node-bigint-ref" in bundle.oracles,
         fault_mode=fault_mode,
     )
-    return _cell_to_verdict(cell.verdict, cell.reason)
+    return _cell_to_verdict(cell)
