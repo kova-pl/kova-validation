@@ -247,7 +247,6 @@ jobs:
 
   http-driver-tck:
     name: Gate all 27 pinned HTTP driver-TCK scenarios (VLD-S14)
-    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     steps:
