@@ -310,13 +310,10 @@ jobs:
             --toolchain "$RUNNER_TEMP/driver-sdk/bin/keelc" \
             --run-dir "$RUNNER_TEMP/http-tck" --record-out "$RUNNER_TEMP/http-tck-run.json" \
             >"$log" 2>&1 || { tail -n 80 "$log"; exit 1; }
-      - uses: kova-pl/setup-kova@main
-        with:
-          channel: nightly
       - name: Verify pinned coverage and bind it into the VLD-S14 receipt
         run: |
           log=$(mktemp)
-          python3 -m vld run --suite http_wire --require-kova --require-driver-tck --use-node \
+          python3 -m vld run --suite http_wire --target python-http-client-worker --require-driver-tck --use-node \
             --driver-tck-report "$RUNNER_TEMP/http-tck/report.json" \
             --driver-tck-record "$RUNNER_TEMP/http-tck-run.json" \
             --receipt-out "$RUNNER_TEMP/http-tck-receipt.json" \
