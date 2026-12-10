@@ -165,3 +165,9 @@ jobs:
           python3 -m vld run --suite kovasmith_backends --use-node --receipt-out /tmp/kovasmith-backends-receipt.json
           python3 -m vld verify-receipt --receipt /tmp/kovasmith-backends-receipt.json
           python3 -m vld fuzz --suite kovasmith_backends --seed 42 --budget 2 --use-node
+
+      - name: Run KovaSmith Metamorphic, EMI & Multi-File Package Split Suite (VLD-C08)
+        run: |
+          python3 -m vld run --suite kovasmith_emi --receipt-out /tmp/kovasmith-emi-receipt.json
+          python3 -m vld verify-receipt --receipt /tmp/kovasmith-emi-receipt.json
+          python3 -m vld fuzz --suite kovasmith_emi --seed 42 --budget 2
