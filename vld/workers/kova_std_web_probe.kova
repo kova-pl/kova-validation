@@ -1,6 +1,0 @@
-@export("vld_web_add")
-pub fn vld_web_add(a: i64, b: i64) -> i64 {
-    return a + b
-}
-
-fn main() -> void {}

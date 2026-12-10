@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -139,6 +140,7 @@ class ExecutionReceipt:
     driver_tck: dict[str, Any] | None = None
     target_build: dict[str, str] | None = None
     target_runtime: dict[str, Any] | None = None
+    provenance_kind: str | None = None
 
     @property
     def executed_cases(self) -> int:
@@ -177,6 +179,8 @@ class ExecutionReceipt:
             body["target_build"] = self.target_build
         if self.target_runtime is not None:
             body["target_runtime"] = self.target_runtime
+        if self.provenance_kind is not None:
+            body["provenance_kind"] = self.provenance_kind
         return body
 
     def to_dict(self) -> dict[str, Any]:
@@ -193,6 +197,40 @@ def verdict_to_observed_outcome(verdict: str) -> str:
     if verdict == "unsupported":
         return "Unsupported"
     return "Inconclusive"
+
+
+def _validate_execution_provenance(raw: dict[str, Any]) -> None:
+    kind = raw.get("provenance_kind")
+    runtime = raw.get("target_runtime")
+    if raw.get("suite") == "std_web" and kind != "sdk_runtime":
+        raise ValueError("std_web requires sdk_runtime provenance, never compiler_compiled attestation")
+    if kind == "sdk_runtime":
+        if raw.get("target_build") is not None or any(
+            raw.get(key) is not None for key in ("toolchain_digest", "toolchain_version")
+        ):
+            raise ValueError("sdk_runtime provenance cannot include compiler attestation")
+        if not isinstance(runtime, dict) or runtime.get("kind") != "sdk_runtime":
+            raise ValueError("sdk_runtime provenance requires target_runtime metadata")
+        modules = runtime.get("module_sha256")
+        if not isinstance(modules, dict) or not modules:
+            raise ValueError("sdk_runtime provenance requires SDK module digests")
+        digests = [runtime.get("node_sha256"), runtime.get("harness_sha256"), *modules.values()]
+        if any(not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest) for digest in digests):
+            raise ValueError("sdk_runtime provenance requires SHA-256 digests for Node, harness and SDK modules")
+        if raw.get("suite") == "std_web":
+            if raw.get("target_oracle") != "sdk-std-web":
+                raise ValueError("std_web requires the sdk-std-web target")
+            if set(modules) != {"esm_runtime.mjs", "host_async_runtime.mjs"}:
+                raise ValueError("std_web requires both SDK ES2022 runtime module digests")
+            if not re.fullmatch(r"v24\.\d+\.\d+", str(runtime.get("node_version", ""))):
+                raise ValueError("std_web requires Node 24")
+    elif kind == "compiler_compiled":
+        if not raw.get("target_build") or not raw.get("toolchain_digest"):
+            raise ValueError("compiler_compiled provenance requires compiler build attestation")
+        if isinstance(runtime, dict) and runtime.get("kind") == "sdk_runtime":
+            raise ValueError("SDK runtime execution cannot be compiler_compiled")
+    elif kind is not None:
+        raise ValueError(f"unknown execution provenance: {kind}")
 
 
 def build_execution_receipt(
@@ -276,7 +314,12 @@ def build_execution_receipt(
         driver_tck=driver_tck,
         target_build=target_build,
         target_runtime=target_runtime,
+        provenance_kind=(
+            "sdk_runtime" if target_runtime is not None and target_runtime.get("kind") == "sdk_runtime"
+            else "compiler_compiled" if target_build is not None else None
+        ),
     )
+    _validate_execution_provenance(provisional.body_without_digest())
     digest = _sha256_hex(_canonical_json_bytes(provisional.body_without_digest()))
     return ExecutionReceipt(
         **{**provisional.__dict__, "receipt_sha256": digest}
@@ -336,6 +379,11 @@ def verify_execution_receipt_dict(
         return False, "TamperDetected:receipt_sha256_mismatch"
     if expected_sha256 is not None and not hmac.compare_digest(actual_body_sha, expected_sha256):
         return False, "TamperDetected:trusted_run_digest_mismatch"
+
+    try:
+        _validate_execution_provenance(raw)
+    except ValueError as exc:
+        return False, f"TamperDetected:invalid_provenance:{exc}"
 
     return True, "ok"
 

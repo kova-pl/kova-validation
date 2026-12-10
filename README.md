@@ -74,7 +74,7 @@ python3 -m vld evaluate-kovasmith --seed 42 --sample-size 36 --use-node
 
 Keep the digest from `--receipt-record-out` in the trusted run environment or deliver it through an authenticated channel. The verifier uses that digest to bind the receipt's complete case set and metadata to the original run.
 
-The `std_web` corpus executes the SDK modules under Node. With `--require-kova`, the suite also compiles and executes a WebAssembly i64 probe and records that artifact's digest. SDK-runtime-only receipts bind the Node executable and SDK module digests.
+The `std_web` corpus executes the SDK's ES2022 modules under Node 24. Receipts identify `sdk-std-web` with `provenance_kind: "sdk_runtime"` and bind the Node executable, harness, and SDK module SHA-256 digests. They carry no compiler digest or compiled-artifact attestation. `--require-kova` fails closed if the SDK modules or Node 24 are unavailable; locate the SDK via `--sdk-root` or the installed toolchain.
 
 VLD-S14 gates all 27 upstream HTTP scenarios across L1, L2, Crosstalk, and Soak. Use `run-driver-tck` with the checkout pinned in `suites/http_wire/driver_tck_catalog.v1.json` and the pre-split SDK pinned by the Linux CI job. The capture command uses the upstream runner's HTTP, PG, and Redis bindings for an HTTP-only run. Keep the report and its referenced artifacts together, and retain the producer record in the trusted run environment. Both VLD-S14 and `audit-ecosystem` accept the report with `--driver-tck-record`. The VLD-S14 receipt includes the report and artifact digests.
 

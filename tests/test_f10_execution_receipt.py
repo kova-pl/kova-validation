@@ -23,6 +23,61 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
 class TestF10ExecutionReceipt(unittest.TestCase):
+    def test_sdk_runtime_is_distinct_from_compiler_compiled_attestation(self) -> None:
+        args = {
+            "suite": "std_web", "mode": "corpus", "target_oracle": "sdk-std-web",
+            "oracles_used": ("sdk-std-web", "python-web-portable-model"),
+            "oracle_lock_manifest": {}, "toolchain_lock_sha256": "a" * 64,
+            "toolchain_digest": None, "validation_sha": None,
+            "cache_namespace": ".keel-cache/vld-web-test",
+            "case_verdicts": [("web-case", "match", None, True)],
+            "target_runtime": {
+                "kind": "sdk_runtime", "node_version": "v24.22.1", "node_sha256": "b" * 64,
+                "harness_sha256": "c" * 64,
+                "module_sha256": {"esm_runtime.mjs": "d" * 64, "host_async_runtime.mjs": "e" * 64},
+            },
+        }
+        sdk = build_execution_receipt(**args).to_dict()
+        self.assertEqual(sdk["provenance_kind"], "sdk_runtime")
+        self.assertNotIn("target_build", sdk)
+        self.assertIsNone(sdk["toolchain_digest"])
+        self.assertEqual(verify_execution_receipt_dict(sdk), (True, "ok"))
+
+        build = {"compiler_sha256": "f" * 64, "artifact_sha256": "1" * 64}
+        compiled = build_execution_receipt(**{
+            **args, "suite": "std_sql", "target_oracle": "kova-std-sql",
+            "oracles_used": ("kova-std-sql", "python-sqlite"),
+            "target_runtime": None, "toolchain_digest": "f" * 64, "target_build": build,
+        }).to_dict()
+        self.assertEqual(compiled["provenance_kind"], "compiler_compiled")
+        self.assertEqual(compiled["target_build"], build)
+        self.assertNotIn("target_runtime", compiled)
+        self.assertEqual(verify_execution_receipt_dict(compiled), (True, "ok"))
+
+        with self.assertRaisesRegex(ValueError, "cannot include compiler attestation"):
+            build_execution_receipt(**{**args, "target_build": build, "toolchain_digest": "f" * 64})
+
+        # Even recomputing the receipt digest cannot legitimize a false compiler claim
+        # or an SDK receipt missing its executable/module evidence.
+        mutations = (
+            {"provenance_kind": "compiler_compiled", "target_build": build, "toolchain_digest": "f" * 64},
+            {"provenance_kind": None},
+            {"target_oracle": "kova-std-web"},
+            {"target_build": build},
+            {"toolchain_digest": "f" * 64},
+            {"target_runtime": {**sdk["target_runtime"], "module_sha256": {"esm_runtime.mjs": "d" * 64}}},
+            {"target_runtime": {**sdk["target_runtime"], "node_sha256": "invalid"}},
+            {"target_runtime": {**sdk["target_runtime"], "node_version": "v26.4.0"}},
+        )
+        for mutation in mutations:
+            with self.subTest(mutation=mutation):
+                body = {key: value for key, value in {**sdk, **mutation}.items() if key != "receipt_sha256"}
+                digest = hashlib.sha256(json.dumps(body, sort_keys=True, separators=(",", ":"),
+                                                  ensure_ascii=False).encode("utf-8")).hexdigest()
+                ok, reason = verify_execution_receipt_dict({**body, "receipt_sha256": digest})
+                self.assertFalse(ok)
+                self.assertIn("invalid_provenance", reason)
+
     def test_outcome_receipt_enforces_schema_and_cache_isolation(self) -> None:
         r = OutcomeReceipt(
             case_id="c-001",

@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
-import tempfile
 from contextlib import contextmanager
-from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -17,17 +16,10 @@ from vld.oracle import resolve_kova_binary
 from vld.suites.stdlib_blackbox import BlackBoxSuite
 from vld.toolchain_probe import compute_sha256_file, find_kova_sdk_root
 
-TARGET = "kova-std-web"
 SDK_TARGET = "sdk-std-web"
+TARGET = SDK_TARGET
 ORACLE = "python-web-portable-model"
 HARNESS = Path(__file__).resolve().parents[1] / "workers" / "kova_std_web_harness.mjs"
-PROBE = HARNESS.with_name("kova_std_web_probe.kova")
-_WASM_PROBE = """
-const { readFileSync } = require("node:fs");
-WebAssembly.instantiate(readFileSync(process.argv[1]), {}).then(({instance}) => {
-  process.stdout.write(instance.exports.vld_web_add(9007199254740992n, 1n).toString());
-});
-"""
 I64_MIN = -(1 << 63)
 I64_MAX = (1 << 63) - 1
 EXITS = ("normal", "error", "cancel")
@@ -108,31 +100,8 @@ def resolve_web_sdk(compiler: Path | None) -> Path:
     return root
 
 
-def _compile_probe(compiler: Path, node: Path) -> dict[str, str]:
-    compiler_sha = compute_sha256_file(compiler)
-    with tempfile.TemporaryDirectory(prefix="vld-web-wasm-") as directory:
-        work = Path(directory)
-        source = work / PROBE.name
-        source.write_bytes(PROBE.read_bytes())
-        artifact = work / "web.wasm"
-        proc = subprocess.run(
-            [str(compiler), "build", str(source), "--target=wasm32-unknown-unknown",
-             "--global-cache-dir", str(work / "cache"), "-o", str(artifact)],
-            cwd=work, capture_output=True, text=True, timeout=90,
-        )
-        if proc.returncode != 0 or not artifact.is_file():
-            raise RuntimeError(f"Kova std.web WebAssembly probe build failed: {proc.stderr.strip()}")
-        run = subprocess.run([str(node), "-e", _WASM_PROBE, str(artifact)], capture_output=True, text=True, timeout=10)
-        if run.returncode != 0 or run.stdout != "9007199254740993":
-            raise RuntimeError(f"Kova std.web WebAssembly probe failed: {run.stderr.strip() or run.stdout!r}")
-        if compute_sha256_file(compiler) != compiler_sha:
-            raise RuntimeError("Kova compiler changed during the std.web probe")
-        return {"kind": "wasm32_i64_probe", "compiler_sha256": compiler_sha,
-                "source_sha256": compute_sha256_file(source), "artifact_sha256": compute_sha256_file(artifact)}
-
-
 @contextmanager
-def _web_target(root: Path, target_id: str, compiler: Path | None = None):
+def _web_target(root: Path, target_id: str):
     runtime = root / "std" / "web"
     modules = ("esm_runtime.mjs", "host_async_runtime.mjs")
     for module in modules:
@@ -140,30 +109,35 @@ def _web_target(root: Path, target_id: str, compiler: Path | None = None):
             raise FileNotFoundError(f"SDK std.web module unavailable: {runtime / module}")
     node_path = shutil.which("node")
     if node_path is None:
-        raise FileNotFoundError("Node is required to run the std.web ES2022 runtime")
-    node = Path(node_path).resolve()
-    version = subprocess.run([str(node), "--version"], capture_output=True, text=True, timeout=5)
+        raise FileNotFoundError("Node 24 is required to run the std.web ES2022 runtime")
+    # Resolve the executable through Node itself: PATH may contain a version-manager shim.
+    version = subprocess.run(
+        [node_path, "-p", "JSON.stringify({version: process.version, executable: process.execPath})"],
+        capture_output=True, text=True, timeout=5,
+    )
     if version.returncode != 0 or not version.stdout.strip():
         raise RuntimeError("Cannot resolve the std.web Node runtime version")
+    node_info = json.loads(version.stdout)
+    if not re.fullmatch(r"v24\.\d+\.\d+", node_info["version"]):
+        raise RuntimeError(f"Node 24 is required for std.web; found {node_info['version']}")
+    node = Path(node_info["executable"]).resolve()
     provenance = {
         "kind": "sdk_runtime",
-        "node_version": version.stdout.strip(),
+        "node_version": node_info["version"],
         "node_sha256": compute_sha256_file(node),
         "harness_sha256": compute_sha256_file(HARNESS),
         "module_sha256": {module: compute_sha256_file(runtime / module) for module in modules},
     }
     locks = {
         target_id: {
-            "language": "javascript", "underlying_impl": "std.web", "runtime": provenance,
+            "language": "javascript", "underlying_impl": "std.web",
+            "provenance_kind": "sdk_runtime", "runtime": provenance,
         },
         ORACLE: {
             "language": "python", "underlying_impl": "python-web-portable-model",
             "source_sha256": compute_sha256_file(Path(__file__)),
         },
     }
-    if compiler is not None:
-        locks[target_id]["build"] = _compile_probe(compiler, node)
-
     def observe(req: dict[str, Any]) -> Observation:
         proc = subprocess.run(
             [str(node), str(HARNESS), str(runtime)], input=json.dumps(req).encode("utf-8"),
@@ -183,11 +157,7 @@ def _web_target(root: Path, target_id: str, compiler: Path | None = None):
         raise RuntimeError("Node or the SDK runtime changed during the std.web run")
 
 
-def _target(compiler: Path):
-    return _web_target(resolve_web_sdk(compiler), TARGET, compiler)
-
-
-def _sdk_target(location: Path):
+def _target(location: Path):
     return _web_target(location if location.is_dir() else resolve_web_sdk(location), SDK_TARGET)
 
 
@@ -209,4 +179,3 @@ WEB_SUITE = BlackBoxSuite(
     ),
     _generate, _reference, _target,
 )
-WEB_RUNTIME_SUITE = replace(WEB_SUITE, target_id=SDK_TARGET, target_context=_sdk_target)
