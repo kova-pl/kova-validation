@@ -289,9 +289,10 @@ def cmd_run_or_fuzz(args: argparse.Namespace, *, mode: str) -> int:
         if matrix_build is not None:
             matrix_build.verify_current()
     except (OSError, ValueError, RuntimeError, KeyError, EOFError, ProtocolError, subprocess.SubprocessError) as exc:
-        result = {"status": "error", "error": str(exc)}
+        result = {"status": "error"}
         if driver_tck is not None:
-            result["driver_tck"] = driver_tck
+            result["driver_tck"] = {key: value for key, value in driver_tck.items() if key != "evidence"}
+        result["error"] = str(exc)
         print(json.dumps(result, indent=2))
         return 1
 

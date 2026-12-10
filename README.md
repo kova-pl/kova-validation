@@ -76,7 +76,7 @@ Keep the digest from `--receipt-record-out` in the trusted run environment or de
 
 The `std_web` corpus executes the SDK modules under Node. With `--require-kova`, the suite also compiles and executes a WebAssembly i64 probe and records that artifact's digest. SDK-runtime-only receipts bind the Node executable and SDK module digests.
 
-VLD-S14 gates all 27 upstream HTTP scenarios across L1, L2, Crosstalk, and Soak. Use `run-driver-tck` with the checkout pinned in `suites/http_wire/driver_tck_catalog.v1.json` and the pre-split SDK pinned by the Linux CI job. The upstream `keel-x` runner imports all six driver packages even for an HTTP-only run. Keep the report and its referenced artifacts together, and retain the producer record in the trusted run environment. Both VLD-S14 and `audit-ecosystem` accept the report with `--driver-tck-record`. The VLD-S14 receipt includes the report and artifact digests.
+VLD-S14 gates all 27 upstream HTTP scenarios across L1, L2, Crosstalk, and Soak. Use `run-driver-tck` with the checkout pinned in `suites/http_wire/driver_tck_catalog.v1.json` and the pre-split SDK pinned by the Linux CI job. The capture command uses the upstream runner's HTTP, PG, and Redis bindings for an HTTP-only run. Keep the report and its referenced artifacts together, and retain the producer record in the trusted run environment. Both VLD-S14 and `audit-ecosystem` accept the report with `--driver-tck-record`. The VLD-S14 receipt includes the report and artifact digests.
 
 ## Governance & Licensing
 

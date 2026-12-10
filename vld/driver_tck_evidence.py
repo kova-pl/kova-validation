@@ -8,6 +8,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 from time import time
@@ -155,6 +156,22 @@ def _checkout_revision(checkout: Path) -> str:
     return git("rev-parse", "HEAD")
 
 
+def _http_target(checkout: Path, sdk: Path, compiler: Path) -> dict[str, Any]:
+    # The pinned TCK supports unbound optional drivers. Keep its HTTP, PG and
+    # Redis bindings and omit the adapters outside the HTTP scenario selection.
+    targets = _json_object((checkout / "tck.targets.json").read_bytes())
+    binding = targets["targets"]["keel-x"]
+    return {
+        "schema_version": targets["schema_version"], "default": "keel-x",
+        "targets": {"keel-x": {
+            **binding, "keel_root": str(sdk), "keelc": str(compiler),
+            "keel_runner": str(checkout / binding["keel_runner"]),
+            "go_runner": str(checkout / binding["go_runner"]),
+            "driver_packages": {name: binding["driver_packages"][name] for name in ("http", "pg", "redis")},
+        }},
+    }
+
+
 def run_pinned_driver_tck(
     repo_root: Path, *, checkout: Path, run_dir: Path, record_path: Path, compiler: Path,
     protocol: str, driver_target: str,
@@ -177,11 +194,18 @@ def run_pinned_driver_tck(
     command = [
         sys.executable, "-m", "tck", "run", "--protocol", protocol, "--runner", "both",
         "--driver-target", driver_target, "--keelc", str(compiler),
-        "--format", "json", "--artifacts-dir", str(run_dir),
+        "--format", "text", "--artifacts-dir", str(run_dir),
     ]
-    start = int(time())
-    proc = subprocess.run(command, cwd=checkout, env=env)
-    end = int(time())
+    binding_sha = None
+    with tempfile.TemporaryDirectory(prefix="vld-tck-binding-") as directory:
+        if protocol == "http" and driver_target == "keel-x":
+            target_config = Path(directory) / "tck.targets.json"
+            target_config.write_text(json.dumps(_http_target(checkout, sdk, compiler), sort_keys=True), encoding="utf-8")
+            binding_sha = compute_sha256_file(target_config)
+            env["TCK_TARGETS_FILE"] = str(target_config)
+        start = int(time())
+        proc = subprocess.run(command, cwd=checkout, env=env)
+        end = int(time())
     report = run_dir / "report.json"
     if not report.is_file():
         raise RuntimeError(f"driver-tck did not produce a report (exit {proc.returncode})")
@@ -196,6 +220,7 @@ def run_pinned_driver_tck(
         "repository": catalog["repository"],
         "revision": revision,
         "compiler_sha256": compiler_sha,
+        "target_binding_sha256": binding_sha,
         "started_at_unix": start,
         "finished_at_unix": end,
         "run_id": doc["run_id"],
