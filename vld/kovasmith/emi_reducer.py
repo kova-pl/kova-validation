@@ -216,6 +216,8 @@ def apply_function_extract_return(program: KSProgram) -> KSProgram:
     d = copy.deepcopy(program.to_dict())
     entry_d = next(f for f in d["functions"] if f["name"] == program.entry_fn)
     ret_stmt = entry_d["body"][-1]
+    if ret_stmt["stmt"] != "return":
+        raise PreconditionError("function extraction requires a top-level final return")
     rv = ret_stmt["value"]
     if _expr_touches_unique_or_call(rv):
         rty = str(entry_d["return_type"])
@@ -345,6 +347,8 @@ def apply_emi_dead_branch_injection(program: KSProgram) -> KSProgram:
 
     emi_eval = evaluate_program(out)
     if (emi_eval.outcome, emi_eval.value_str, emi_eval.trap) != (baseline.outcome, baseline.value_str, baseline.trap):
+        if emi_eval.trap == "fuel_exhausted":
+            raise PreconditionError("insufficient evaluator fuel for the EMI guard")
         raise PreconditionError(f"EMI fixed-input equivalence violated: {baseline} vs {emi_eval}")
     return out
 
@@ -518,6 +522,13 @@ class KovaSmithReducer:
         *,
         target_signature: str,
     ) -> ReductionResult:
+        if not audit_program_legality(program, repo_root=self.repo_root).is_legal:
+            raise PreconditionError("reduction requires a legal starting program")
+        observed_signature = classify_signature(program)
+        if observed_signature != target_signature:
+            raise PreconditionError(
+                f"starting program does not reproduce signature {target_signature!r}: observed {observed_signature!r}"
+            )
         orig_count = _program_stmt_count(program)
 
         cur = shrink_kovasmith_program(
@@ -576,12 +587,19 @@ class KovaSmithReducer:
             lambda cand: classify_signature(cand) == target_signature,
             repo_root=self.repo_root,
         )
+        if not audit_program_legality(cur, repo_root=self.repo_root).is_legal:
+            raise PreconditionError("final reduced program is not legal")
+        observed_signature = classify_signature(cur)
+        if observed_signature != target_signature:
+            raise PreconditionError(
+                f"final reduced program does not reproduce signature {target_signature!r}: observed {observed_signature!r}"
+            )
         return ReductionResult(
             reduced_program=cur,
             minimized_kova_source=emit_kova_source(cur),
             initial_stmt_count=orig_count,
             reduced_stmt_count=_program_stmt_count(cur),
-            preserved_signature=target_signature,
+            preserved_signature=observed_signature,
         )
 
 
@@ -606,45 +624,65 @@ def evaluate_emi_equivalence_family(
     ]
 
     observations: dict[str, dict[str, Any]] = {}
+    reference_observations: dict[str, dict[str, Any]] = {}
+    inapplicable_variants: dict[str, str] = {}
     diverging: list[str] = []
 
     for vname, builder in all_variants:
         if only_variants is not None and vname not in only_variants:
             continue
-        vprog = builder()
-        r_res = evaluate_program(vprog, repo_root=repo_root)
+        try:
+            vprog = builder()
+        except PreconditionError as exc:
+            inapplicable_variants[vname] = str(exc)
+            continue
+        r_res = ref_base if vname == "base" else evaluate_program(vprog, repo_root=repo_root)
         r_obs = {"outcome": r_res.outcome, "value": r_res.value_str, "trap": r_res.trap}
+        if r_res.trap == "fuel_exhausted" and ref_base.trap != "fuel_exhausted":
+            inapplicable_variants[vname] = "insufficient evaluator fuel for the transformed program"
+            continue
+        reference_observations[vname] = r_obs
         if r_obs != expected:
             diverging.append(f"ref:{vname}")
 
-        if kova_binary is not None:
-            k_fault = "wrong_code_flip_sign" if (fault_mode == "emi_variant_miscompile" and vname == "emi_dead_branch_inject") else "none"
-            k_res = compile_and_run_kova_program(kova_binary, vprog, backend_flags=("-O2",), fault_mode=k_fault)
-            obs = {"outcome": k_res.outcome, "value": k_res.value_str, "trap": k_res.trap}
-        else:
-            obs = dict(r_obs)
-            if fault_mode == "emi_variant_miscompile" and vname == "emi_dead_branch_inject":
-                obs = {"outcome": "Pass", "value": "__EMI_MISCOMPILE__", "trap": None}
+        if kova_binary is None:
+            continue
+        k_fault = "wrong_code_flip_sign" if (fault_mode == "emi_variant_miscompile" and vname == "emi_dead_branch_inject") else "none"
+        k_res = compile_and_run_kova_program(kova_binary, vprog, backend_flags=("-O2",), fault_mode=k_fault)
+        obs = {"outcome": k_res.outcome, "value": k_res.value_str, "trap": k_res.trap}
         observations[vname] = obs
         if obs != expected:
             diverging.append(vname)
 
-    if only_variants is None or "multi_file_package_split" in only_variants:
-        if kova_binary is not None:
-            sp_fault = "split_pkg_wrong_code" if fault_mode == "split_pkg_wrong_code" else "none"
+    split_requested = only_variants is None or "multi_file_package_split" in only_variants
+    if split_requested and kova_binary is not None:
+        sp_fault = "split_pkg_wrong_code" if fault_mode == "split_pkg_wrong_code" else "none"
+        try:
             sp_res = compile_and_run_split_package_kova(kova_binary, base_program, backend_flags=("-O2",), fault_mode=sp_fault)
-            sp_obs = {"outcome": sp_res.outcome, "value": sp_res.value_str, "trap": sp_res.trap}
+        except PreconditionError as exc:
+            inapplicable_variants["multi_file_package_split"] = str(exc)
         else:
-            sp_obs = dict(expected)
-            if fault_mode == "split_pkg_wrong_code":
-                sp_obs = {"outcome": "Pass", "value": "__SPLIT_MISCOMPILE__", "trap": None}
-        observations["multi_file_package_split"] = sp_obs
-        if sp_obs != expected:
-            diverging.append("multi_file_package_split")
+            sp_obs = {"outcome": sp_res.outcome, "value": sp_res.value_str, "trap": sp_res.trap}
+            observations["multi_file_package_split"] = sp_obs
+            if sp_obs != expected:
+                diverging.append("multi_file_package_split")
 
+    if diverging:
+        verdict, reason = "mismatch", f"emi_divergence:variants={diverging}"
+    elif kova_binary is None:
+        verdict, reason = "inconclusive", "kova compiler unavailable"
+    elif not observations:
+        verdict, reason = "inconclusive", "no applicable compiler variants"
+    else:
+        verdict, reason = "match", None
     return {
-        "verdict": "mismatch" if diverging else "match",
+        "verdict": verdict,
+        "reason": reason,
         "expected": expected,
         "observations": observations,
+        "reference_observations": reference_observations,
+        "inapplicable_variants": inapplicable_variants,
+        "compiler_available": kova_binary is not None,
+        "package_split_observed": "multi_file_package_split" in observations,
         "diverging_variants": diverging,
     }
