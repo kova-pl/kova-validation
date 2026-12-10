@@ -467,6 +467,7 @@
       "tier": "p1",
       "ticket": "KOV-1106",
       "suite": "http_wire",
+      "external_scenario_catalog": "suites/http_wire/driver_tck_catalog.v1.json",
       "status": "active_p1",
       "authoritative_spec": "RFC 9110 / RFC 9112 (HTTP/1.1 Message Syntax & Framing, Smuggling Prevention)",
       "independent_oracles": [

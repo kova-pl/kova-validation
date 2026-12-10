@@ -88,6 +88,7 @@ from vld.suites.json_schema import (
 from vld.suites.http_wire import (
     build_http_wire_registry,
     eval_pure_http_wire_oracle,
+    ingest_http_driver_tck_report,
     replay_http_wire_failure_bundle,
     run_http_wire_suite,
 )
@@ -125,7 +126,7 @@ from vld.suites.kovasmith_poly_agg import replay_kovasmith_poly_agg_failure_bund
 from vld.suites.kovasmith_scalar import replay_kovasmith_scalar_failure_bundle, run_kovasmith_scalar_suite
 from vld.target_matrix import load_and_audit_target_matrix
 from vld.typed_case import TypedCase
-from vld.worker import IsolatedWorkerClient
+from vld.worker import IsolatedWorkerClient, ProtocolError
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -225,6 +226,7 @@ def cmd_run_or_fuzz(args: argparse.Namespace, *, mode: str) -> int:
         return 2
 
     require_kova = args.require_kova or args.target.startswith("kova-")
+    driver_tck = None
     try:
         if require_kova and args.target != "auto" and not args.target.startswith("kova-"):
             raise ValueError("--require-kova requires a Kova target")
@@ -236,6 +238,10 @@ def cmd_run_or_fuzz(args: argparse.Namespace, *, mode: str) -> int:
             require_binary=require_kova,
         )
         resolved_kova = Path(desc.binary_path) if desc.binary_path else kova_bin
+        if args.driver_tck_report:
+            if args.suite != "http_wire" or mode != "corpus":
+                raise ValueError("--driver-tck-report requires vld run --suite http_wire")
+            driver_tck = ingest_http_driver_tck_report(REPO_ROOT, args.driver_tck_report)
         report = runner(
             REPO_ROOT,
             mode=mode,
@@ -247,8 +253,11 @@ def cmd_run_or_fuzz(args: argparse.Namespace, *, mode: str) -> int:
             toolchain_digest=desc.digest,
             use_node_oracle=args.use_node,
         )
-    except (OSError, ValueError, RuntimeError, KeyError) as exc:
-        print(json.dumps({"status": "error", "error": str(exc)}, indent=2))
+    except (OSError, ValueError, RuntimeError, KeyError, EOFError, ProtocolError) as exc:
+        result = {"status": "error", "error": str(exc)}
+        if driver_tck is not None:
+            result["driver_tck"] = driver_tck
+        print(json.dumps(result, indent=2))
         return 1
 
     used_kova = report.target_oracle.startswith("kova-") and desc.digest is not None
@@ -280,11 +289,17 @@ def cmd_run_or_fuzz(args: argparse.Namespace, *, mode: str) -> int:
             case_verdicts=list(report.case_verdicts),
             failure_signatures=tuple(b.signature for b in report.failure_bundles),
             platform_isolated_targets=report.platform_isolated_targets,
+            driver_tck=driver_tck,
         )
         write_execution_receipt(receipt, Path(args.receipt_out))
 
-    print(json.dumps(report.to_dict(), indent=2, ensure_ascii=False))
-    return report.exit_code() or (1 if require_kova and report.executed_cases == 0 else 0)
+    result = report.to_dict()
+    if driver_tck is not None:
+        result["driver_tck"] = driver_tck
+        if result["exit_code"] == 0 and driver_tck["status"] != "complete":
+            result["exit_code"] = 1
+    print(json.dumps(result, indent=2, ensure_ascii=False))
+    return result["exit_code"] or (1 if require_kova and report.executed_cases == 0 else 0)
 
 
 def _receipt_target_package(report: PilotRunReport, *, used_kova: bool) -> str:
@@ -891,6 +906,10 @@ def build_parser() -> argparse.ArgumentParser:
         p.add_argument("--fault-mode", default="none")
         p.add_argument("--bundle-dir", default=None)
         p.add_argument("--receipt-out", default=None)
+        if mode == "corpus":
+            p.add_argument("--driver-tck-report", type=Path, help="Ingest HTTP driver-tck results into VLD-S14")
+        else:
+            p.set_defaults(driver_tck_report=None)
         p.add_argument("--use-node", action="store_true")
         p.set_defaults(func=lambda a, m=mode: cmd_run_or_fuzz(a, mode=m))
 

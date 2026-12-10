@@ -26,6 +26,7 @@ from vld.replay import (
     compute_failure_signature,
     delta_minimize_bytes,
 )
+from vld.suites.ecosystem_tck import ingest_driver_tck_report
 from vld.suites.json_pilot import PilotRunReport
 from vld.worker import IsolatedWorkerClient
 
@@ -523,6 +524,66 @@ def evaluate_single_http_wire_case(
         if node_obs.outcome != "infra_error":
             refs.append(node_obs)
     return arbitrate_oracles(target_obs, refs, mode="typed_structural")
+
+
+def _has_kova_observation(scenario: dict[str, Any], artifacts_dir: Path) -> bool:
+    artifacts = scenario["artifacts"]
+    if {"keel_result", "keel_server_audit"}.intersection(artifacts):
+        return True
+    if scenario["tier"] != "soak" or "rss" not in artifacts:
+        return False
+    rss_path = (artifacts_dir / artifacts["rss"]).resolve()
+    if not rss_path.is_relative_to(artifacts_dir) or not rss_path.is_file():
+        return False
+    rss = json.loads(rss_path.read_bytes())
+    return any(sample.get("keel") for sample in rss["rss_kb_after"])
+
+
+def ingest_http_driver_tck_report(repo_root: Path, report_path: Path) -> dict[str, Any]:
+    """Bind a driver-tck run to the HTTP catalog and preserve its observed coverage."""
+    catalog_path = repo_root / "suites" / "http_wire" / "driver_tck_catalog.v1.json"
+    catalog = json.loads(catalog_path.read_bytes())
+    raw = report_path.read_bytes()
+    doc = json.loads(raw)
+    if not isinstance(doc, dict):
+        raise ValueError("driver-tck report must be a JSON object")
+    summary = ingest_driver_tck_report(repo_root, doc)
+    expected = catalog["scenarios"]
+    scenarios: dict[str, dict[str, Any]] = {}
+    for scenario in doc["scenarios"]:
+        case_id = scenario["scenario_id"]
+        if case_id in scenarios:
+            raise ValueError(f"duplicate driver-tck HTTP scenario: {case_id}")
+        if scenario["protocol"] != "http" or expected.get(case_id) != scenario["tier"]:
+            raise ValueError(f"scenario does not match the pinned HTTP catalog: {case_id}")
+        scenarios[case_id] = scenario
+
+    artifacts_dir = (report_path.parent / doc["artifacts_dir"]).resolve()
+    observed = {
+        case_id for case_id, scenario in scenarios.items()
+        if scenario["status"] != "skipped"
+        and _has_kova_observation(scenario, artifacts_dir)
+    }
+    missing = sorted(expected.keys() - scenarios.keys())
+    unobserved = sorted(scenarios.keys() - observed)
+    if summary["exit_code"] != 0 or summary["summary"]["failed"]:
+        status = "failed"
+    elif missing or unobserved:
+        status = "incomplete"
+    else:
+        status = "complete"
+    return {
+        **summary,
+        "status": status,
+        "target_package": "std.http",
+        "catalog_repository": catalog["repository"],
+        "catalog_revision": catalog["revision"],
+        "catalog_scenarios": len(expected),
+        "report_sha256": hashlib.sha256(raw).hexdigest(),
+        "observed_kova_scenarios": len(observed),
+        "missing_scenarios": missing,
+        "unobserved_scenarios": unobserved,
+    }
 
 
 def run_http_wire_suite(

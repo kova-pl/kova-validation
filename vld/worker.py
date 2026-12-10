@@ -175,8 +175,18 @@ class IsolatedWorkerClient:
             env=self.env,
         )
         req_id = self._alloc_req_id()
-        self._send_frame(Frame(msg_type=MSG_HELLO, req_id=req_id, payload=b"v1"))
-        reply = self._recv_frame(deadline=time.monotonic() + self.startup_timeout_s)
+        try:
+            self._send_frame(Frame(msg_type=MSG_HELLO, req_id=req_id, payload=b"v1"))
+            reply = self._recv_frame(deadline=time.monotonic() + self.startup_timeout_s)
+        except (EOFError, BrokenPipeError) as exc:
+            try:
+                _, stderr = self._proc.communicate(timeout=1)
+                detail = stderr[-4096:].decode("utf-8", errors="replace").strip()
+            except (OSError, subprocess.TimeoutExpired):
+                detail = ""
+            finally:
+                self.kill_process_tree()
+            raise ProtocolError(f"worker startup failed: {detail or exc}") from exc
         if reply.msg_type != MSG_HELLO_ACK or reply.req_id != req_id:
             self.kill_process_tree()
             raise ProtocolError(

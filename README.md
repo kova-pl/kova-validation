@@ -60,6 +60,7 @@ python3 -m vld fuzz --suite collections_pilot --seed 42 --budget 50 --use-node
 python3 -m vld audit-ecosystem
 python3 -m vld run --suite std_sql --require-kova
 python3 -m vld run --suite std_web --require-kova
+python3 -m vld run --suite http_wire --require-kova --driver-tck-report /path/to/driver-tck/report.json
 
 # Single-input comparison, FailureBundle replay, SDK/ecosystem audits & 3-pilot mutation evaluation
 python3 -m vld compare --suite json_pilot --input '{"a": 1}'
@@ -68,6 +69,8 @@ python3 -m vld audit-ecosystem
 python3 -m vld evaluate-pilots --seed 42 --budget 20 --use-node
 python3 -m vld evaluate-kovasmith --seed 42 --sample-size 36 --use-node
 ```
+
+VLD-S14 accepts a driver-tck v1.0 report produced with `tck run --protocol http --runner both --format json` at the catalog revision recorded in `suites/http_wire/driver_tck_catalog.v1.json`. The catalog contains all 27 upstream HTTP scenarios across L1, L2, Crosstalk, and Soak. Keep the TCK artifact directory available for soak evidence. The VLD-S14 report and receipt bind the ingested report's digest and coverage separately from the local wire-suite outcomes.
 
 ## Governance & Licensing
 

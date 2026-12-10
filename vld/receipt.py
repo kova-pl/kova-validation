@@ -138,6 +138,7 @@ class ExecutionReceipt:
     toolchain_version: str | None = None
     target_package: str | None = None
     platform_isolated_targets: tuple[dict[str, str], ...] = ()
+    driver_tck: dict[str, Any] | None = None
 
     @property
     def executed_cases(self) -> int:
@@ -173,6 +174,8 @@ class ExecutionReceipt:
         }
         if self.platform_isolated_targets:
             body["platform_isolated_targets"] = list(self.platform_isolated_targets)
+        if self.driver_tck is not None:
+            body["driver_tck"] = self.driver_tck
         return body
 
     def to_dict(self) -> dict[str, Any]:
@@ -211,6 +214,7 @@ def build_execution_receipt(
     target_package: str | None = None,
     failure_signatures: tuple[str, ...] = (),
     platform_isolated_targets: tuple[dict[str, str], ...] = (),
+    driver_tck: dict[str, Any] | None = None,
 ) -> ExecutionReceipt:
     """Materialize and cryptographically seal an ExecutionReceipt from suite case verdicts."""
     outcomes: list[OutcomeReceipt] = []
@@ -269,6 +273,7 @@ def build_execution_receipt(
         failure_signatures=failure_signatures,
         receipt_sha256="0" * 64,
         platform_isolated_targets=platform_isolated_targets,
+        driver_tck=driver_tck,
     )
     digest = _sha256_hex(_canonical_json_bytes(provisional.body_without_digest()))
     return ExecutionReceipt(

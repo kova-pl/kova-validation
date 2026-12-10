@@ -1,0 +1,33 @@
+{
+  "repository": "kova-pl/driver-tck",
+  "revision": "d13fc33845af9b2fdb5ffbae2cf6e862f2eadf32",
+  "scenarios": {
+    "http.chunked_keepalive_fragmented.01": "l1",
+    "http.expect_100_continue.01": "l1",
+    "http.go_client_keel_close.01": "crosstalk",
+    "http.go_client_keel_server.01": "crosstalk",
+    "http.graceful_drain_keel_server.01": "crosstalk",
+    "http.head_and_1xx_boundary.01": "l1",
+    "http.https_go_client_keel_server.01": "crosstalk",
+    "http.https_keel_client_go_server.01": "crosstalk",
+    "http.keel_client_go_close.01": "crosstalk",
+    "http.keel_client_go_server.01": "crosstalk",
+    "http.malformed_smuggling_reject.01": "l1",
+    "http.multi_header_and_304.01": "l1",
+    "http.oom_alloc_sweep.01": "l1",
+    "http.prefix_truncation_sweep.01": "l1",
+    "http.real_https_keepalive.01": "l2",
+    "http.real_keepalive.01": "l2",
+    "http.real_multi_cookie_304.01": "l2",
+    "http.real_response_timeout.01": "l2",
+    "http.soak_keepalive_leak.01": "soak",
+    "http.sse_go_client_keel_server.01": "crosstalk",
+    "http.sse_keel_client_go_server.01": "crosstalk",
+    "http.sse_utf8_crlf_split.01": "l1",
+    "http.tls_bad_cert_and_sni.01": "l1",
+    "http.tls_premature_eof.01": "l1",
+    "http.ws_fragmented_ping_interleave.01": "l1",
+    "http.ws_go_client_keel_server.01": "crosstalk",
+    "http.ws_keel_client_go_server.01": "crosstalk"
+  }
+}
