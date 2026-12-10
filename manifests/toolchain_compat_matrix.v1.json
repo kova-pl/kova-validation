@@ -1,0 +1,76 @@
+{
+  "schema_version": "kova.vld.toolchain_compat_matrix.v1",
+  "governance_issue": "KOV-1115",
+  "historical_baseline_tag": "v0.4.3",
+  "target_series": "0.4.5",
+  "backward_compatible_contracts": [
+    {
+      "contract_id": "compat.legacy_keel_extension",
+      "description": "Legacy .keel source extension compiles and executes identically to .kova sources",
+      "classification_on_break": "SemanticRegression"
+    },
+    {
+      "contract_id": "compat.fmt_idempotence_and_semantics",
+      "description": "kova fmt is idempotent (fmt(fmt(P)) == fmt(P)) and preserves observable runtime semantics",
+      "classification_on_break": "SemanticRegression"
+    },
+    {
+      "contract_id": "compat.check_json_schema",
+      "description": "kova check --format=json emits deterministic file, error_count, and structured diagnostics[]",
+      "classification_on_break": "PublicInterfaceRegression"
+    },
+    {
+      "contract_id": "compat.lint_json_schema",
+      "description": "kova lint --format=json emits schema_version=1, command='lint', checked, error_count, targets[]",
+      "classification_on_break": "PublicInterfaceRegression"
+    },
+    {
+      "contract_id": "compat.doc_bdoc_json_schema",
+      "description": "kova doc --json emits schema_major=1, kind='bdoc', and public symbol signatures excluding private helpers",
+      "classification_on_break": "PublicInterfaceRegression"
+    },
+    {
+      "contract_id": "compat.inspect_ai_context_json",
+      "description": "kova inspect ai-context --format=json emits schema_version=1, command='inspect.ai-context', imports, and symbols",
+      "classification_on_break": "PublicInterfaceRegression"
+    },
+    {
+      "contract_id": "compat.inspect_wire_shape_json",
+      "description": "kova inspect wire-shape --json emits schema_major=1, kind='wire-shape', package, and types[] descriptors",
+      "classification_on_break": "PublicInterfaceRegression"
+    },
+    {
+      "contract_id": "compat.lsp_jsonrpc_initialize",
+      "description": "kova lsp responds to LSP 3.x JSON-RPC initialize with positionEncoding='utf-16', hover/definition/documentSymbol/rename capabilities",
+      "classification_on_break": "PublicInterfaceRegression"
+    },
+    {
+      "contract_id": "compat.emit_c_header_abi",
+      "description": "kova emit-header generates C99/C11 prototypes matching @export(...) pub fn declarations",
+      "classification_on_break": "PublicInterfaceRegression"
+    },
+    {
+      "contract_id": "compat.tidy_and_test_json",
+      "description": "kova tidy --check --format=json and kova test --json preserve structured status and blake3 build_id contracts",
+      "classification_on_break": "PublicInterfaceRegression"
+    }
+  ],
+  "intentional_migrations": [
+    {
+      "migration_id": "mig.v044_retired_test_block_e0920",
+      "introduced_in": "0.4.4",
+      "expected_diagnostic_code": "E0920",
+      "legacy_snippet": "package main\ntest \"legacy_block\" {\n    assert(1 + 1 == 2)\n}\n",
+      "migrated_form": "@test(\"display name\") fn test_name() { ... }",
+      "rationale": "Retired dedicated `test \"...\" {}` blocks in favor of `@test(\"...\")` on ordinary `fn` declarations"
+    },
+    {
+      "migration_id": "mig.v044_separate_line_annotations_e0921",
+      "introduced_in": "0.4.4",
+      "expected_diagnostic_code": "E0921",
+      "legacy_snippet": "package main\n@pure @no_alloc\nfn id_val(x: i64) -> i64 { return x }\n",
+      "migrated_form": "Each @annotation and declaration placed on its own line",
+      "rationale": "Canonical line-oriented declaration annotation grammar"
+    }
+  ]
+}

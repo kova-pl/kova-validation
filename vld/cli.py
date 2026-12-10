@@ -117,6 +117,10 @@ from vld.suites.kovasmith_build_cas import (
     replay_kovasmith_build_cas_failure_bundle,
     run_kovasmith_build_cas_suite,
 )
+from vld.suites.kovasmith_toolchain_compat import (
+    replay_kovasmith_toolchain_compat_failure_bundle,
+    run_kovasmith_toolchain_compat_suite,
+)
 from vld.suites.kovasmith_lifecycle import replay_kovasmith_lifecycle_failure_bundle, run_kovasmith_lifecycle_suite
 from vld.suites.kovasmith_poly_agg import replay_kovasmith_poly_agg_failure_bundle, run_kovasmith_poly_agg_suite
 from vld.suites.kovasmith_scalar import replay_kovasmith_scalar_failure_bundle, run_kovasmith_scalar_suite
@@ -213,6 +217,7 @@ def cmd_run_or_fuzz(args: argparse.Namespace, *, mode: str) -> int:
         "kovasmith_backends": run_kovasmith_backends_suite,
         "kovasmith_emi": run_kovasmith_emi_suite,
         "kovasmith_build_cas": run_kovasmith_build_cas_suite,
+        "kovasmith_toolchain_compat": run_kovasmith_toolchain_compat_suite,
     }
     runner = suite_runners.get(args.suite)
     if runner is None:
@@ -751,6 +756,7 @@ def cmd_replay(args: argparse.Namespace) -> int:
         "kovasmith_backends": replay_kovasmith_backends_failure_bundle,
         "kovasmith_emi": replay_kovasmith_emi_failure_bundle,
         "kovasmith_build_cas": replay_kovasmith_build_cas_failure_bundle,
+        "kovasmith_toolchain_compat": replay_kovasmith_toolchain_compat_failure_bundle,
     }
     replay_fn = replayers.get(bundle.suite)
     if replay_fn is None:

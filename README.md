@@ -38,6 +38,7 @@ Independent black-box semantic conformance, differential fuzzing, held-out anti-
   - `kovasmith_backends` (`VLD-C07`): 5-backend differential execution matrix (`--backend=direct -O0`, `--backend=llvm -O0/-O2/-O3`, and `--target=wasm32-unknown-unknown` in Node V8 `WebAssembly`) arbitrated against dual independent evaluators so shared front-end wrong-code bugs are never masked by inter-backend consensus.
   - `kovasmith_emi` (`VLD-C08`): Precondition-checked metamorphic & Equivalence-Modulo-Inputs (EMI) transformations (`alpha_rename`, `overflow_safe_identity`, `function_extract_ret`, `emi_dead_branch_inject`, and `Mod {}` `multi_file_package_split`) plus RFC-0017-aligned `KovaSmithReducer`.
   - `kovasmith_build_cas` (`VLD-C09`): Multi-module diamond `Mod {}` build graph, `--emit-depfile` transitive dependency verification, cold vs warm incremental CAS invalidation, CAS blob corruption detection (`kova cache verify|clean`), and self-hosted Stage-1 pipeline differential (`-O0` vs `--release` vs `--backend=direct -O0` + `kova test --json`).
+  - `kovasmith_toolchain_compat` (`VLD-C10`): Historical `v0.4.3` -> `0.4.5` migration classifier (`E0920` retired `test` block, `E0921` line-oriented annotations vs unintended regressions), legacy `.keel` source compatibility, and 8-command public CLI/JSON contract regression (`kova fmt`, `check --format=json`, `lint --format=json`, `doc --json`, `inspect ai-context --format=json`, `emit-header`, `tidy --check --format=json`, `test --json`).
 
 ## CLI Quick Reference
 
