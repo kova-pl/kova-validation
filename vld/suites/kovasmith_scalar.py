@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from vld.comparator import ComparisonVerdict, Observation, arbitrate_oracles
+from vld.kova_build_inputs import KovaBuildInputs
 from vld.kovasmith.emitter import compile_and_run_kova_program
 from vld.kovasmith.evaluator import evaluate_program, evaluate_program_with_node_ref
 from vld.kovasmith.generator import generate_kovasmith_program, shrink_kovasmith_program
@@ -94,6 +95,7 @@ def evaluate_single_kovasmith_program(
     resolved_kova: Path | None,
     use_node_oracle: bool = False,
     fault_mode: str = "none",
+    build_inputs: KovaBuildInputs | None = None,
 ) -> tuple[ComparisonVerdict, str]:
     py_ref = evaluate_program(prog, repo_root=repo_root)
     refs = [_eval_result_to_obs("kovasmith-python-scalar-ref", py_ref.outcome, py_ref.value_str, py_ref.trap)]
@@ -104,7 +106,8 @@ def evaluate_single_kovasmith_program(
     if resolved_kova is not None:
         target_id = "kova-compiler-scalar-o0"
         k_res = compile_and_run_kova_program(
-            resolved_kova, prog, backend_flags=("-O0",), fault_mode=fault_mode
+            resolved_kova, prog, backend_flags=("-O0",), fault_mode=fault_mode,
+            build_inputs=build_inputs,
         )
         t_obs = _eval_result_to_obs(target_id, k_res.outcome, k_res.value_str, k_res.trap)
     else:
@@ -131,6 +134,7 @@ def run_kovasmith_scalar_suite(
     resolved_kova = resolve_kova_binary(kova_binary)
     reg = build_kovasmith_scalar_registry(repo_root, kova_binary=resolved_kova)
     target_id = "kova-compiler-scalar-o0" if resolved_kova is not None else "kovasmith-python-scalar-target"
+    build_inputs = KovaBuildInputs.from_compiler(resolved_kova) if resolved_kova is not None else None
     oracles_used = [target_id, "kovasmith-python-scalar-ref"]
     if use_node_oracle and reg.has("kovasmith-node-bigint-ref"):
         oracles_used.append("kovasmith-node-bigint-ref")
@@ -162,6 +166,7 @@ def run_kovasmith_scalar_suite(
             resolved_kova=resolved_kova,
             use_node_oracle=use_node_oracle,
             fault_mode=fault_mode,
+            build_inputs=build_inputs,
         )
         case_verdicts.append((cid, verdict.verdict, verdict.reason))
         if verdict.verdict == "match":
@@ -177,6 +182,7 @@ def run_kovasmith_scalar_suite(
                     resolved_kova=resolved_kova,
                     use_node_oracle=False,
                     fault_mode=fault_mode,
+                    build_inputs=build_inputs,
                 )
                 return (
                     v.verdict == "mismatch"
@@ -191,6 +197,7 @@ def run_kovasmith_scalar_suite(
                 resolved_kova=resolved_kova,
                 use_node_oracle=False,
                 fault_mode=fault_mode,
+                build_inputs=build_inputs,
             )
             verdict = shrunk_verdict
             sig = compute_failure_signature("kovasmith_scalar", verdict.verdict, verdict.outcome, verdict.reason or "")
@@ -219,6 +226,11 @@ def run_kovasmith_scalar_suite(
         else:
             inconclusive += 1
 
+    locks = reg.lock_manifest()
+    if build_inputs is not None:
+        if KovaBuildInputs.from_compiler(build_inputs.compiler) != build_inputs:
+            raise RuntimeError("Kova compiler or SDK changed during the scalar run")
+        locks["oracles"][target_id]["build"] = build_inputs.metadata()
     return PilotRunReport(
         suite="kovasmith_scalar",
         mode=mode,
@@ -231,7 +243,7 @@ def run_kovasmith_scalar_suite(
         oracles_used=tuple(oracles_used),
         failure_bundles=tuple(bundles),
         case_verdicts=tuple(case_verdicts),
-        oracle_lock_manifest=reg.lock_manifest(),
+        oracle_lock_manifest=locks,
     )
 
 

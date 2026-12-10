@@ -264,6 +264,10 @@ def cmd_run_or_fuzz(args: argparse.Namespace, *, mode: str) -> int:
         return 1
 
     used_kova = report.target_oracle.startswith("kova-") and desc.digest is not None
+    target_build = report.oracle_lock_manifest.get("oracles", {}).get(report.target_oracle, {}).get("build")
+    if target_build is not None and target_build["compiler_sha256"] != desc.digest:
+        print(json.dumps({"status": "error", "error": "Kova build compiler digest differs from the resolved toolchain"}, indent=2))
+        return 1
     if require_kova and (not used_kova or requested_target != report.target_oracle):
         print(json.dumps({"status": "error", "error": "requested Kova target did not run"}, indent=2))
         return 1
@@ -291,6 +295,7 @@ def cmd_run_or_fuzz(args: argparse.Namespace, *, mode: str) -> int:
             failure_signatures=tuple(b.signature for b in report.failure_bundles),
             platform_isolated_targets=report.platform_isolated_targets,
             driver_tck=driver_tck,
+            target_build=target_build,
         )
         write_execution_receipt(receipt, Path(args.receipt_out))
 

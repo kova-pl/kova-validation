@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-import hashlib
 import os
-import shutil
 import subprocess
 import tempfile
 from pathlib import Path
 from typing import Any, Sequence
 
+from vld.kova_build_inputs import KovaBuildInputs
 from vld.kovasmith.evaluator import EvalResult
 from vld.kovasmith.model import (
     INT_TYPES,
@@ -307,29 +306,27 @@ def compile_and_run_kova_program(
     backend_flags: Sequence[str] = ("-O0",),
     fault_mode: str = "none",
     timeout_s: float = 30.0,
+    build_inputs: KovaBuildInputs | None = None,
 ) -> EvalResult:
     """Compile emitted Kova source with `kova build` (cached by SHA-256) and observe its outcome."""
     src_text = emit_kova_source(program, fault_mode=fault_mode)
-    kova_path = Path(kova_binary).resolve()
-    st = kova_path.stat()
-    flags_key = ",".join(backend_flags)
-    key_bytes = f"{kova_path}:{st.st_size}:{st.st_mtime_ns}:{flags_key}:{src_text}".encode("utf-8")
-    digest = hashlib.sha256(key_bytes).hexdigest()[:24]
+    inputs = build_inputs or KovaBuildInputs.from_compiler(kova_binary)
+    digest = inputs.cache_key(list(backend_flags), src_text)
 
     cache_dir = Path(tempfile.gettempdir()) / "vld-kovasmith-bin-cache"
     cache_dir.mkdir(parents=True, exist_ok=True)
-    global_cache = Path(tempfile.gettempdir()) / "vld-kova-global-cache"
+    global_cache = Path(tempfile.gettempdir()) / "vld-kova-global-cache" / inputs.cache_key()
     global_cache.mkdir(parents=True, exist_ok=True)
 
     bin_path = cache_dir / f"ks_{digest}"
     if not (bin_path.is_file() and os.access(bin_path, os.X_OK)):
-        work_dir = Path(tempfile.mkdtemp(prefix="vld-ks-build-"))
-        try:
+        with tempfile.TemporaryDirectory(prefix="vld-ks-build-", dir=cache_dir) as directory:
+            work_dir = Path(directory)
             src_file = work_dir / "main.kova"
             src_file.write_text(src_text, encoding="utf-8")
             tmp_bin = work_dir / "ks_out"
             build_cmd = [
-                str(kova_path),
+                str(inputs.compiler),
                 "build",
                 "--global-cache-dir",
                 str(global_cache),
@@ -351,9 +348,7 @@ def compile_and_run_kova_program(
                     trap=bproc.stderr.strip()[:240],
                 )
             tmp_bin.chmod(0o755)
-            shutil.move(str(tmp_bin), str(bin_path))
-        finally:
-            shutil.rmtree(work_dir, ignore_errors=True)
+            tmp_bin.replace(bin_path)
 
     rproc = subprocess.run(
         [str(bin_path)],

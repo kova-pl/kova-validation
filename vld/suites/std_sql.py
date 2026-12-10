@@ -12,8 +12,10 @@ from pathlib import Path
 
 from vld.comparator import Observation
 from vld.generator import DecisionLog, GeneratedCase, SplitMix64
+from vld.kova_build_inputs import KovaBuildInputs
 from vld.kova_mod_builder import build_cached_kova_mod_harness
 from vld.suites.stdlib_blackbox import BlackBoxSuite
+from vld.toolchain_probe import compute_sha256_file
 
 TARGET = "kova-std-sql"
 ORACLE = "python-sqlite3-engine"
@@ -61,9 +63,11 @@ def _generate(seed: int, index: int) -> GeneratedCase:
 
 @contextmanager
 def _target(compiler: Path):
-    binary = build_cached_kova_mod_harness(compiler, HARNESS, mod_name="vld_kova_std_sql")
+    inputs = KovaBuildInputs.from_compiler(compiler)
+    binary = build_cached_kova_mod_harness(compiler, HARNESS, mod_name="vld_kova_std_sql", build_inputs=inputs)
     locks = {
         TARGET: {"language": "kova", "underlying_impl": "std.sql",
+                 "build": {**inputs.metadata(), "artifact_sha256": compute_sha256_file(binary)},
                  "source_sha256": hashlib.sha256(HARNESS.read_bytes()).hexdigest()},
         ORACLE: {"language": "python", "version": sqlite3.sqlite_version, "underlying_impl": "sqlite3",
                  "source_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest()},
@@ -89,6 +93,8 @@ def _target(compiler: Path):
             return Observation(TARGET, "infra_error", detail=f"SQL harness exited {proc.returncode}: {proc.stderr!r}")
 
     yield observe, locks
+    if KovaBuildInputs.from_compiler(compiler) != inputs:
+        raise RuntimeError("Kova compiler or SDK changed during the SQL run")
 
 
 SQL_SUITE = BlackBoxSuite(
