@@ -110,6 +110,7 @@ from vld.toolchain_probe import (
 )
 from vld.pilot_eval import evaluate_three_pilots
 from vld.kovasmith.model import audit_kovasmith_model_and_matrix
+from vld.kovasmith.evaluation import evaluate_kovasmith_v1
 from vld.suites.kovasmith_negative import replay_kovasmith_negative_failure_bundle, run_kovasmith_negative_suite
 from vld.suites.kovasmith_backends import replay_kovasmith_backends_failure_bundle, run_kovasmith_backends_suite
 from vld.suites.kovasmith_emi import replay_kovasmith_emi_failure_bundle, run_kovasmith_emi_suite
@@ -826,6 +827,23 @@ def cmd_audit_kovasmith(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_evaluate_kovasmith(args: argparse.Namespace) -> int:
+    kova_bin = Path(args.toolchain) if args.toolchain else None
+    desc, _ = resolve_build_descriptor(
+        channel="nightly", kova_binary=kova_bin, repo_root=REPO_ROOT, require_binary=False
+    )
+    resolved_kova = Path(desc.binary_path) if desc.binary_path else kova_bin
+    report = evaluate_kovasmith_v1(
+        REPO_ROOT,
+        seed=args.seed,
+        sample_size=args.sample_size,
+        kova_binary=resolved_kova,
+        use_node_oracle=args.use_node,
+    )
+    print(json.dumps(report, indent=2, ensure_ascii=False))
+    return 0 if report["status"] == "ok" else 1
+
+
 def cmd_evaluate_pilots(args: argparse.Namespace) -> int:
     kova_bin = Path(args.toolchain) if args.toolchain else None
     desc, _ = resolve_build_descriptor(channel="nightly", kova_binary=kova_bin, repo_root=REPO_ROOT, require_binary=False)
@@ -919,6 +937,16 @@ def build_parser() -> argparse.ArgumentParser:
     p_ev.add_argument("--toolchain", default=None)
     p_ev.add_argument("--use-node", action="store_true")
     p_ev.set_defaults(func=cmd_evaluate_pilots)
+
+    p_ksev = sub.add_parser(
+        "evaluate-kovasmith",
+        help="Run VLD-C11 KovaSmith distribution, EMI soundness, oracle independence & 8-suite mutation study",
+    )
+    p_ksev.add_argument("--seed", type=int, default=42)
+    p_ksev.add_argument("--sample-size", type=int, default=36)
+    p_ksev.add_argument("--toolchain", default=None)
+    p_ksev.add_argument("--use-node", action="store_true")
+    p_ksev.set_defaults(func=cmd_evaluate_kovasmith)
 
     return parser
 

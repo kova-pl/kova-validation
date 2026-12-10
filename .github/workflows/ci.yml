@@ -183,3 +183,6 @@ jobs:
           python3 -m vld run --suite kovasmith_toolchain_compat --receipt-out /tmp/kovasmith-compat-receipt.json
           python3 -m vld verify-receipt --receipt /tmp/kovasmith-compat-receipt.json
           python3 -m vld fuzz --suite kovasmith_toolchain_compat --seed 42 --budget 1
+
+      - name: Evaluate VLD-C11 KovaSmith Distribution, EMI, Oracle Independence & 8-Suite Mutation Score
+        run: python3 -m vld evaluate-kovasmith --seed 42 --sample-size 36 --use-node

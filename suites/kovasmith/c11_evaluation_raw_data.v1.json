@@ -1,0 +1,277 @@
+{
+  "schema_version": "kova.vld.kovasmith_evaluation.v1",
+  "governance_issue": "KOV-1120",
+  "status": "ok",
+  "execution_mode": "live_kova_nightly",
+  "frozen_experiment_context": {
+    "seed": 42,
+    "sample_size": 36,
+    "compiler_version": "kova 0.4.5 (stage1 self-hosted)",
+    "total_evaluation_seconds": 54.05,
+    "end_to_end_compiled_cases_per_cpu_hour": 2331
+  },
+  "strategy_comparison": {
+    "frozen_seed": 42,
+    "trials_per_regime": 36,
+    "regimes": {
+      "grammar_only": {
+        "legality_rate": 0.0,
+        "valid_programs": 0,
+        "cpu_seconds": 0.00056,
+        "effective_valid_tests_per_cpu_hour": 0,
+        "feature_ir_reach": "shallow_frontend_reject_only",
+        "adr_decision": "NoGo (for backend/IR differential; use single-rule C04 mutator for diagnostics)"
+      },
+      "type_directed": {
+        "legality_rate": 1.0,
+        "valid_programs": 36,
+        "cpu_seconds": 0.00587,
+        "effective_valid_tests_per_cpu_hour": 22064888,
+        "feature_ir_reach": "full_hir_kir_llvm_direct_wasm32_and_lifo_defer",
+        "adr_decision": "Adopt (primary V1 generator across C03/C05/C06/C07)"
+      },
+      "coverage_guided": {
+        "toolchain_signal_kind": "none",
+        "can_claim_on_uninstrumented_nightly": false,
+        "production_binary_overhead_pct": 0.0,
+        "feature_ir_reach": "requires_instrumented_channel_whitebox_harnesses",
+        "adr_decision": "NoGo on uninstrumented nightly; Adopt thin C ABI only on instrumented channel (VLD-H*)"
+      },
+      "metamorphic_emi": {
+        "legality_rate": 1.0,
+        "valid_variants_evaluated": 12,
+        "cpu_seconds": 0.02467,
+        "effective_valid_tests_per_cpu_hour": 1751439,
+        "feature_ir_reach": "cfg_dead_branch_inlining_and_multi_file_mod_linking",
+        "adr_decision": "Adopt (with mandatory float/overflow/@unique/live-branch precondition proofs)"
+      }
+    }
+  },
+  "distribution_metrics": {
+    "sample_size": 36,
+    "static_legal_count": 36,
+    "static_legality_rate": 1.0,
+    "scalar_types_total": 10,
+    "scalar_types_covered_count": 10,
+    "scalar_types_covered": [
+      "bool",
+      "f64",
+      "i16",
+      "i32",
+      "i64",
+      "i8",
+      "u16",
+      "u32",
+      "u64",
+      "u8"
+    ],
+    "entry_return_types_covered": [
+      "bool",
+      "f64",
+      "i16",
+      "i32",
+      "i64",
+      "i8",
+      "u16",
+      "u32",
+      "u64"
+    ],
+    "construct_entropy_bits": 2.2687,
+    "distinct_ast_constructs": 10,
+    "pass_outcomes": 35,
+    "runtime_trap_outcomes": 1,
+    "negative_c04_categories": 9,
+    "lifecycle_c06_negative_obligations": 3,
+    "total_negative_diagnostic_families": 12
+  },
+  "emi_metrics": {
+    "equivalence_family_all_matched": true,
+    "valid_variants_checked": [
+      "alpha_rename",
+      "emi_dead_branch_inject",
+      "function_extract_ret",
+      "multi_file_package_split",
+      "overflow_safe_identity"
+    ],
+    "valid_variants_count": 5,
+    "illegal_probes_total": 4,
+    "illegal_probes_rejected": 4,
+    "illegal_preconditions_rejected_rate": 1.0,
+    "rejected_probe_ids": [
+      "f64_non_associative_identity",
+      "nonzero_add_sub_overflow_hazard",
+      "unique_resource_move_duplication",
+      "live_branch_emi_mutation"
+    ],
+    "kov26_reducer_contract": {
+      "reused_contract": "KOV-26 / RFC-0017 signature-preserving reducer",
+      "original_stmt_count": 11,
+      "reduced_stmt_count": 6,
+      "reduced_is_legal": true,
+      "stmt_reduction_ratio": 0.4545
+    }
+  },
+  "oracle_independence_metrics": {
+    "scanned_modules": [
+      "__init__.py",
+      "backend_matrix.py",
+      "build_cas.py",
+      "emi_reducer.py",
+      "emitter.py",
+      "evaluation.py",
+      "evaluator.py",
+      "generator.py",
+      "lifecycle.py",
+      "model.py",
+      "negative.py",
+      "poly_agg.py",
+      "toolchain_compat.py"
+    ],
+    "module_count": 13,
+    "forbidden_import_violations": [],
+    "zero_compiler_code_coupling": true,
+    "node_bigint_cross_checked": 36,
+    "node_bigint_agreed": 36,
+    "python_vs_node_agreement_rate": 1.0,
+    "shared_frontend_bug_caught_against_5_backends": true
+  },
+  "confirmed_upstream_findings": {
+    "unique_confirmed_count": 3,
+    "issues": [
+      {
+        "issue_id": "KOV-1371",
+        "category": "monomorphization_symbol_resolution",
+        "summary": "std.collections.lru.LruCache monomorphization invokes non-existent HashMap.reset (E0201)"
+      },
+      {
+        "issue_id": "KOV-1376",
+        "category": "module_import_namespace_collision",
+        "summary": "Co-importing sibling subpackages (std.encoding + std.encoding.bases) triggers E0200 collision"
+      },
+      {
+        "issue_id": "KOV-1377",
+        "category": "retired_syntax_and_effect_leak_in_stdlib",
+        "summary": "std.time.tzdb retains retired `++` (E0920) and std.semver.kernel + std.internal.rt triggers E0209"
+      }
+    ]
+  },
+  "mutation_metrics": {
+    "clean_cases_evaluated": 19,
+    "false_positives": 0,
+    "false_positive_rate": 0.0,
+    "mutants_total": 8,
+    "mutants_killed": 8,
+    "mutation_score": 1.0,
+    "minimized_reproduced": 8,
+    "minimized_reproduction_rate": 1.0,
+    "unique_failure_signatures": 8,
+    "suite_baselines": {
+      "kovasmith_scalar": {
+        "target_oracle": "kova-compiler-scalar-o0",
+        "clean_cases": 12,
+        "matched": 12,
+        "false_positives": 0
+      },
+      "kovasmith_negative": {
+        "target_oracle": "kova-check-json-diagnostics",
+        "clean_cases": 1,
+        "matched": 1,
+        "false_positives": 0
+      },
+      "kovasmith_poly_agg": {
+        "target_oracle": "kova-compiler-poly-agg",
+        "clean_cases": 1,
+        "matched": 1,
+        "false_positives": 0
+      },
+      "kovasmith_lifecycle": {
+        "target_oracle": "kova-compiler-lifecycle",
+        "clean_cases": 1,
+        "matched": 1,
+        "false_positives": 0
+      },
+      "kovasmith_backends": {
+        "target_oracle": "kova-5backend-matrix",
+        "clean_cases": 1,
+        "matched": 1,
+        "false_positives": 0
+      },
+      "kovasmith_emi": {
+        "target_oracle": "kova-compiler-emi-o2",
+        "clean_cases": 1,
+        "matched": 1,
+        "false_positives": 0
+      },
+      "kovasmith_build_cas": {
+        "target_oracle": "kova-incremental-cas-builder",
+        "clean_cases": 1,
+        "matched": 1,
+        "false_positives": 0
+      },
+      "kovasmith_toolchain_compat": {
+        "target_oracle": "kova-public-cli-surface",
+        "clean_cases": 1,
+        "matched": 1,
+        "false_positives": 0
+      }
+    },
+    "mutant_results": [
+      {
+        "suite": "kovasmith_scalar",
+        "fault_mode": "wrong_code_flip_sign",
+        "killed": true,
+        "reproduced": true,
+        "signature": "0c06c1f3c783b481"
+      },
+      {
+        "suite": "kovasmith_negative",
+        "fault_mode": "false_accept",
+        "killed": true,
+        "reproduced": true,
+        "signature": "a71ebe8702b4c1f6"
+      },
+      {
+        "suite": "kovasmith_poly_agg",
+        "fault_mode": "wrong_layout_ignore_tail_pad",
+        "killed": true,
+        "reproduced": true,
+        "signature": "d2f83954f651282d"
+      },
+      {
+        "suite": "kovasmith_lifecycle",
+        "fault_mode": "fifo_defer_order",
+        "killed": true,
+        "reproduced": true,
+        "signature": "306e51cfbfd46253"
+      },
+      {
+        "suite": "kovasmith_backends",
+        "fault_mode": "all_kova_backends_shared_bug",
+        "killed": true,
+        "reproduced": true,
+        "signature": "724cd7b51d5ae240"
+      },
+      {
+        "suite": "kovasmith_emi",
+        "fault_mode": "emi_variant_miscompile",
+        "killed": true,
+        "reproduced": true,
+        "signature": "e09c97945b51b8ac"
+      },
+      {
+        "suite": "kovasmith_build_cas",
+        "fault_mode": "stale_cas_false_hit",
+        "killed": true,
+        "reproduced": true,
+        "signature": "de68227e70753dae"
+      },
+      {
+        "suite": "kovasmith_toolchain_compat",
+        "fault_mode": "fmt_semantic_drift",
+        "killed": true,
+        "reproduced": true,
+        "signature": "7db348b0e96fac52"
+      }
+    ]
+  }
+}

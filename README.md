@@ -39,6 +39,7 @@ Independent black-box semantic conformance, differential fuzzing, held-out anti-
   - `kovasmith_emi` (`VLD-C08`): Precondition-checked metamorphic & Equivalence-Modulo-Inputs (EMI) transformations (`alpha_rename`, `overflow_safe_identity`, `function_extract_ret`, `emi_dead_branch_inject`, and `Mod {}` `multi_file_package_split`) plus RFC-0017-aligned `KovaSmithReducer`.
   - `kovasmith_build_cas` (`VLD-C09`): Multi-module diamond `Mod {}` build graph, `--emit-depfile` transitive dependency verification, cold vs warm incremental CAS invalidation, CAS blob corruption detection (`kova cache verify|clean`), and self-hosted Stage-1 pipeline differential (`-O0` vs `--release` vs `--backend=direct -O0` + `kova test --json`).
   - `kovasmith_toolchain_compat` (`VLD-C10`): Historical `v0.4.3` -> `0.4.5` migration classifier (`E0920` retired `test` block, `E0921` line-oriented annotations vs unintended regressions), legacy `.keel` source compatibility, and 8-command public CLI/JSON contract regression (`kova fmt`, `check --format=json`, `lint --format=json`, `doc --json`, `inspect ai-context --format=json`, `emit-header`, `tidy --check --format=json`, `test --json`).
+  - `evaluate-kovasmith` & `adr/ADR-0003-kovasmith-distribution-emi-oracle-mutation-study.md` (`VLD-C11`): End-to-end generation distribution & AST entropy study, EMI precondition soundness audit, static & empirical dual-oracle independence proof, and 8-suite compiler/backend/lifecycle/CAS/CLI mutation score & replay evaluation (`100%` kill & reproduction rate).
 
 ## CLI Quick Reference
 
@@ -61,6 +62,7 @@ python3 -m vld compare --suite json_pilot --input '{"a": 1}'
 python3 -m vld audit-targets
 python3 -m vld audit-ecosystem
 python3 -m vld evaluate-pilots --seed 42 --budget 20 --use-node
+python3 -m vld evaluate-kovasmith --seed 42 --sample-size 36 --use-node
 ```
 
 ## Governance & Licensing
