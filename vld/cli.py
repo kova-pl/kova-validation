@@ -12,6 +12,7 @@ from typing import Sequence
 
 from vld.comparator import Observation, arbitrate_oracles
 from vld.driver_tck_evidence import run_pinned_driver_tck
+from vld.kova_build_inputs import KovaBuildInputs
 from vld.oracle import build_default_json_registry, eval_pure_rfc8259, execute_json_worker
 from vld.receipt import (
     build_execution_receipt,
@@ -233,6 +234,7 @@ def cmd_run_or_fuzz(args: argparse.Namespace, *, mode: str) -> int:
     require_kova = args.require_kova or args.target.startswith("kova-")
     sdk_only = args.suite == "std_web" and not require_kova
     driver_tck = None
+    matrix_build = None
     try:
         if mode == "fuzz" and args.budget <= 0:
             raise ValueError("--budget must be positive")
@@ -264,6 +266,10 @@ def cmd_run_or_fuzz(args: argparse.Namespace, *, mode: str) -> int:
             probe_binary=not sdk_only,
         )
         resolved_kova = Path(desc.binary_path) if desc.binary_path else kova_bin
+        if desc.binary_path and args.suite in (
+            "kovasmith_backends", "kovasmith_emi", "kovasmith_lifecycle", "kovasmith_poly_agg",
+        ):
+            matrix_build = KovaBuildInputs.from_compiler(Path(desc.binary_path))
         if args.driver_tck_report:
             driver_tck = ingest_http_driver_tck_report(REPO_ROOT, args.driver_tck_report, args.driver_tck_record)
             if args.require_driver_tck and driver_tck["status"] != "complete":
@@ -280,6 +286,8 @@ def cmd_run_or_fuzz(args: argparse.Namespace, *, mode: str) -> int:
             use_node_oracle=args.use_node,
             **runner_options,
         )
+        if matrix_build is not None and KovaBuildInputs.from_compiler(matrix_build.compiler) != matrix_build:
+            raise RuntimeError("Kova compiler or SDK changed during the run")
     except (OSError, ValueError, RuntimeError, KeyError, EOFError, ProtocolError, subprocess.SubprocessError) as exc:
         result = {"status": "error", "error": str(exc)}
         if driver_tck is not None:
@@ -290,6 +298,8 @@ def cmd_run_or_fuzz(args: argparse.Namespace, *, mode: str) -> int:
     used_kova = report.target_oracle.startswith("kova-") and desc.digest is not None
     target_lock = report.oracle_lock_manifest.get("oracles", {}).get(report.target_oracle, {})
     target_build = target_lock.get("build")
+    if used_kova and matrix_build is not None:
+        target_build = matrix_build.metadata()
     target_runtime = target_lock.get("runtime")
     if args.suite == "std_web" and require_kova:
         used_kova = used_kova and bool(target_build and target_build.get("artifact_sha256"))

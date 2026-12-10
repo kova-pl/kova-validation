@@ -21,7 +21,6 @@ canonical trap categories) against BOTH independent reference evaluators
 
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import platform
@@ -32,6 +31,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
 
+from vld.kova_build_inputs import KovaBuildInputs
 from vld.kovasmith.emitter import (
     _emit_function,
     _emit_resource,
@@ -258,25 +258,24 @@ def compile_and_run_wasm_program(
         return EvalResult(outcome="Unsupported", return_type=program.expected_contract.return_type, trap="no_node")
 
     src_text, abi_kind = emit_wasm_kova_source(program, fault_mode=fault_mode)
-    kova_path = Path(kova_binary).resolve()
-    st = kova_path.stat()
-    digest = hashlib.sha256(f"{kova_path}:{st.st_mtime_ns}:wasm32:{src_text}".encode("utf-8")).hexdigest()[:24]
+    inputs = KovaBuildInputs.from_compiler(kova_binary)
+    digest = inputs.cache_key("wasm32-unknown-unknown", src_text)
 
     cache_dir = Path(tempfile.gettempdir()) / "vld-kovasmith-bin-cache"
     cache_dir.mkdir(parents=True, exist_ok=True)
-    global_cache = Path(tempfile.gettempdir()) / "vld-kova-global-cache"
+    global_cache = Path(tempfile.gettempdir()) / "vld-kova-global-cache" / inputs.cache_key()
     global_cache.mkdir(parents=True, exist_ok=True)
 
     wasm_path = cache_dir / f"ks_{digest}.wasm"
     if not wasm_path.is_file():
-        work_dir = Path(tempfile.mkdtemp(prefix="vld-ks-wasm-"))
-        try:
+        with tempfile.TemporaryDirectory(prefix="vld-ks-wasm-", dir=cache_dir) as directory:
+            work_dir = Path(directory)
             sf = work_dir / "main.kova"
             sf.write_text(src_text, encoding="utf-8")
             tw = work_dir / "out.wasm"
             bp = subprocess.run(
                 [
-                    str(kova_path),
+                    str(inputs.compiler),
                     "build",
                     "--global-cache-dir",
                     str(global_cache),
@@ -295,9 +294,7 @@ def compile_and_run_wasm_program(
                     return_type=program.expected_contract.return_type,
                     trap=bp.stderr.strip()[:240],
                 )
-            shutil.move(str(tw), str(wasm_path))
-        finally:
-            shutil.rmtree(work_dir, ignore_errors=True)
+            tw.replace(wasm_path)
 
     np = subprocess.run(
         [node_bin, "-e", _WASM_RUNNER_JS, str(wasm_path), abi_kind],

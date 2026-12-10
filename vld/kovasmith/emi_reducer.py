@@ -18,15 +18,14 @@ transformations plus a unified RFC-0017 (`KOV-26`)-compatible program reducer:
 from __future__ import annotations
 
 import copy
-import hashlib
 import os
-import shutil
 import subprocess
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Sequence
 
+from vld.kova_build_inputs import KovaBuildInputs
 from vld.kovasmith.emitter import (
     _RUNTIME_FORMAT_HELPERS,
     _emit_function,
@@ -444,26 +443,24 @@ def compile_and_run_split_package_kova(
     fault_mode: str = "none",
 ) -> EvalResult:
     files = emit_multi_file_package_split(program, fault_mode=fault_mode)
-    kova_path = Path(kova_binary).resolve()
-    st = kova_path.stat()
-    joined = "\n---\n".join(f"{k}:{v}" for k, v in sorted(files.items()))
-    digest = hashlib.sha256(f"{kova_path}:{st.st_mtime_ns}:{','.join(backend_flags)}:{joined}".encode("utf-8")).hexdigest()[:24]
+    inputs = KovaBuildInputs.from_compiler(kova_binary)
+    digest = inputs.cache_key(list(backend_flags), files)
 
     cache_dir = Path(tempfile.gettempdir()) / "vld-kovasmith-bin-cache"
     cache_dir.mkdir(parents=True, exist_ok=True)
-    global_cache = Path(tempfile.gettempdir()) / "vld-kova-global-cache"
+    global_cache = Path(tempfile.gettempdir()) / "vld-kova-global-cache" / inputs.cache_key()
     global_cache.mkdir(parents=True, exist_ok=True)
 
     bin_path = cache_dir / f"kssplit_{digest}"
     if not (bin_path.is_file() and os.access(bin_path, os.X_OK)):
-        work_dir = Path(tempfile.mkdtemp(prefix="vld-ks-split-"))
-        try:
+        with tempfile.TemporaryDirectory(prefix="vld-ks-split-", dir=cache_dir) as directory:
+            work_dir = Path(directory)
             (work_dir / "src").mkdir(parents=True, exist_ok=True)
             for rel, content in files.items():
                 (work_dir / rel).write_text(content, encoding="utf-8")
             tb = work_dir / "out_split"
             bp = subprocess.run(
-                [str(kova_path), "build", "--global-cache-dir", str(global_cache), "-o", str(tb), *backend_flags],
+                [str(inputs.compiler), "build", "--global-cache-dir", str(global_cache), "-o", str(tb), *backend_flags],
                 cwd=str(work_dir),
                 capture_output=True,
                 text=True,
@@ -476,9 +473,7 @@ def compile_and_run_split_package_kova(
                     trap=bp.stderr.strip()[:240],
                 )
             tb.chmod(0o755)
-            shutil.move(str(tb), str(bin_path))
-        finally:
-            shutil.rmtree(work_dir, ignore_errors=True)
+            tb.replace(bin_path)
 
     rp = subprocess.run([str(bin_path)], capture_output=True, text=True, timeout=5.0)
     if rp.returncode == 0:

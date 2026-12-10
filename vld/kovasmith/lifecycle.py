@@ -14,15 +14,14 @@ Kova's internal proof checker) covering:
 
 from __future__ import annotations
 
-import hashlib
 import os
-import shutil
 import subprocess
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Sequence
 
+from vld.kova_build_inputs import KovaBuildInputs
 from vld.generator import DecisionLog, SplitMix64
 from vld.kovasmith.evaluator import EvalResult
 from vld.kovasmith.negative import (
@@ -252,23 +251,22 @@ def compile_and_run_lifecycle_kova(
     fault_mode: str = "none",
 ) -> EvalResult:
     src = emit_lifecycle_kova(prog, fault_mode=fault_mode)
-    kova_path = Path(kova_binary).resolve()
-    st = kova_path.stat()
-    digest = hashlib.sha256(f"{kova_path}:{st.st_mtime_ns}:{','.join(backend_flags)}:{src}".encode("utf-8")).hexdigest()[:24]
+    inputs = KovaBuildInputs.from_compiler(kova_binary)
+    digest = inputs.cache_key(list(backend_flags), src)
     cache_dir = Path(tempfile.gettempdir()) / "vld-kovasmith-bin-cache"
     cache_dir.mkdir(parents=True, exist_ok=True)
-    global_cache = Path(tempfile.gettempdir()) / "vld-kova-global-cache"
+    global_cache = Path(tempfile.gettempdir()) / "vld-kova-global-cache" / inputs.cache_key()
     global_cache.mkdir(parents=True, exist_ok=True)
 
     bin_path = cache_dir / f"kslife_{digest}"
     if not (bin_path.is_file() and os.access(bin_path, os.X_OK)):
-        work_dir = Path(tempfile.mkdtemp(prefix="vld-kslife-"))
-        try:
+        with tempfile.TemporaryDirectory(prefix="vld-kslife-", dir=cache_dir) as directory:
+            work_dir = Path(directory)
             sf = work_dir / "main.kova"
             sf.write_text(src, encoding="utf-8")
             tb = work_dir / "out"
             bp = subprocess.run(
-                [str(kova_path), "build", "--global-cache-dir", str(global_cache), str(sf), "-o", str(tb), *backend_flags],
+                [str(inputs.compiler), "build", "--global-cache-dir", str(global_cache), str(sf), "-o", str(tb), *backend_flags],
                 capture_output=True,
                 text=True,
                 timeout=35.0,
@@ -276,9 +274,7 @@ def compile_and_run_lifecycle_kova(
             if bp.returncode != 0 or not tb.is_file():
                 return EvalResult(outcome="CompileReject", return_type="String", trap=bp.stderr.strip()[:240])
             tb.chmod(0o755)
-            shutil.move(str(tb), str(bin_path))
-        finally:
-            shutil.rmtree(work_dir, ignore_errors=True)
+            tb.replace(bin_path)
 
     rp = subprocess.run([str(bin_path)], capture_output=True, text=True, timeout=5.0)
     if rp.returncode == 0:
