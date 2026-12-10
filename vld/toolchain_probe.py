@@ -162,6 +162,7 @@ def resolve_build_descriptor(
             skip_reasons,
         )
 
+    resolved_bin = resolved_bin.resolve()
     if not os.access(resolved_bin, os.X_OK):
         raise PermissionError(f"kova binary is not executable: {resolved_bin}")
 
@@ -181,6 +182,8 @@ def resolve_build_descriptor(
         raise RuntimeError(f"kova --version failed (rc={proc.returncode}): {proc.stderr.strip()}")
 
     version_str = (proc.stdout or proc.stderr).strip()
+    if not version_str:
+        raise RuntimeError("kova --version returned no version")
     features = ("cli_run", "cli_test", "std.json", "std.collections", "std.compress")
     return (
         BuildDescriptor(

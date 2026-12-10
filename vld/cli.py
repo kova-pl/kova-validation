@@ -40,7 +40,7 @@ from vld.suites.compress_pilot import (
     replay_compress_failure_bundle,
     run_compress_pilot,
 )
-from vld.suites.json_pilot import replay_json_failure_bundle, run_json_pilot
+from vld.suites.json_pilot import PilotRunReport, replay_json_failure_bundle, run_json_pilot
 from vld.suites.regex_linear import (
     build_regex_registry,
     eval_python_regex_oracle,
@@ -225,25 +225,39 @@ def cmd_run_or_fuzz(args: argparse.Namespace, *, mode: str) -> int:
         print(json.dumps({"status": "error", "error": f"unsupported suite: {args.suite}"}, indent=2))
         return 2
 
-    kova_bin = Path(args.toolchain) if args.toolchain else None
-    desc, _ = resolve_build_descriptor(
-        channel=args.channel,
-        kova_binary=kova_bin,
-        repo_root=REPO_ROOT,
-        require_binary=False,
-    )
-    resolved_kova = Path(desc.binary_path) if desc.binary_path else kova_bin
-    report = runner(
-        REPO_ROOT,
-        mode=mode,
-        target=args.target,
-        kova_binary=resolved_kova,
-        seed=args.seed,
-        budget=args.budget,
-        fault_mode=args.fault_mode,
-        toolchain_digest=desc.digest,
-        use_node_oracle=args.use_node,
-    )
+    require_kova = args.require_kova or args.target.startswith("kova-")
+    try:
+        if require_kova and args.target != "auto" and not args.target.startswith("kova-"):
+            raise ValueError("--require-kova requires a Kova target")
+        kova_bin = Path(args.toolchain) if args.toolchain else None
+        desc, _ = resolve_build_descriptor(
+            channel=args.channel,
+            kova_binary=kova_bin,
+            repo_root=REPO_ROOT,
+            require_binary=require_kova,
+        )
+        resolved_kova = Path(desc.binary_path) if desc.binary_path else kova_bin
+        report = runner(
+            REPO_ROOT,
+            mode=mode,
+            target=args.target,
+            kova_binary=resolved_kova,
+            seed=args.seed,
+            budget=args.budget,
+            fault_mode=args.fault_mode,
+            toolchain_digest=desc.digest,
+            use_node_oracle=args.use_node,
+        )
+    except (OSError, ValueError, RuntimeError, KeyError) as exc:
+        print(json.dumps({"status": "error", "error": str(exc)}, indent=2))
+        return 1
+
+    used_kova = report.target_oracle.startswith("kova-") and desc.digest is not None
+    if require_kova and (
+        not used_kova or (args.target != "auto" and args.target != report.target_oracle)
+    ):
+        print(json.dumps({"status": "error", "error": "requested Kova target did not run"}, indent=2))
+        return 1
     if args.bundle_dir and report.failure_bundles:
         out_dir = Path(args.bundle_dir)
         for bundle in report.failure_bundles:
@@ -259,7 +273,9 @@ def cmd_run_or_fuzz(args: argparse.Namespace, *, mode: str) -> int:
             oracles_used=report.oracles_used,
             oracle_lock_manifest=report.oracle_lock_manifest,
             toolchain_lock_sha256=lock_sha,
-            toolchain_digest=desc.digest,
+            toolchain_digest=desc.digest if used_kova else None,
+            toolchain_version=desc.binary_version if used_kova else None,
+            target_package=_receipt_target_package(report, used_kova=used_kova),
             validation_sha=desc.validation_sha,
             cache_namespace=iso_env["KOVA_CACHE_NAMESPACE"],
             case_verdicts=list(report.case_verdicts),
@@ -269,7 +285,17 @@ def cmd_run_or_fuzz(args: argparse.Namespace, *, mode: str) -> int:
         write_execution_receipt(receipt, Path(args.receipt_out))
 
     print(json.dumps(report.to_dict(), indent=2, ensure_ascii=False))
-    return report.exit_code()
+    return report.exit_code() or (1 if require_kova and report.executed_cases == 0 else 0)
+
+
+def _receipt_target_package(report: PilotRunReport, *, used_kova: bool) -> str:
+    if used_kova:
+        matrix = json.loads((REPO_ROOT / "manifests" / "stdlib_target_matrix.v1.json").read_text(encoding="utf-8"))
+        for entry in matrix["targets"]:
+            if entry["suite"] == report.suite:
+                return entry["package"]
+    descriptor = report.oracle_lock_manifest.get("oracles", {}).get(report.target_oracle, {})
+    return descriptor.get("underlying_impl", report.target_oracle)
 
 
 def cmd_verify_receipt(args: argparse.Namespace) -> int:
@@ -885,6 +911,7 @@ def build_parser() -> argparse.ArgumentParser:
         p.add_argument("--workers", type=int, default=1)
         p.add_argument("--channel", default="nightly")
         p.add_argument("--toolchain", default=None)
+        p.add_argument("--require-kova", action="store_true", help="Fail unless the suite executes a Kova target")
         p.add_argument("--seed", type=int, default=42)
         p.add_argument("--budget", type=int, default=50)
         p.add_argument("--fault-mode", default="none")

@@ -21,6 +21,13 @@ VALID_OBSERVED_OUTCOMES = frozenset(
         "TamperDetected",
     }
 )
+EXECUTED_OUTCOMES = frozenset({"Pass", "CompileReject", "RuntimeTrap"})
+
+
+def _outcome_was_executed(outcome: str, reason: str | None) -> bool:
+    return outcome in EXECUTED_OUTCOMES or (
+        outcome == "Inconclusive" and (reason or "").startswith("disputed:")
+    )
 
 
 def _canonical_json_bytes(obj: Any) -> bytes:
@@ -128,7 +135,16 @@ class ExecutionReceipt:
     outcome_receipts: tuple[OutcomeReceipt, ...]
     failure_signatures: tuple[str, ...]
     receipt_sha256: str
+    toolchain_version: str | None = None
+    target_package: str | None = None
     platform_isolated_targets: tuple[dict[str, str], ...] = ()
+
+    @property
+    def executed_cases(self) -> int:
+        return sum(
+            _outcome_was_executed(o.observed_outcome, o.rejection_reason)
+            for o in self.outcome_receipts
+        )
 
     def body_without_digest(self) -> dict[str, Any]:
         body = {
@@ -141,9 +157,12 @@ class ExecutionReceipt:
             "oracle_lock_sha256": self.oracle_lock_sha256,
             "toolchain_lock_sha256": self.toolchain_lock_sha256,
             "toolchain_digest": self.toolchain_digest,
+            "toolchain_version": self.toolchain_version,
+            "target_package": self.target_package,
             "validation_sha": self.validation_sha,
             "cache_namespace": self.cache_namespace,
             "total_cases": self.total_cases,
+            "executed_cases": self.executed_cases,
             "matched": self.matched,
             "mismatched": self.mismatched,
             "disputed": self.disputed,
@@ -160,6 +179,10 @@ class ExecutionReceipt:
         body = self.body_without_digest()
         body["receipt_sha256"] = self.receipt_sha256
         return body
+
+
+def case_verdict_was_executed(verdict: str) -> bool:
+    return verdict in ("match", "mismatch", "disputed")
 
 
 def verdict_to_observed_outcome(verdict: str) -> str:
@@ -184,6 +207,8 @@ def build_execution_receipt(
     validation_sha: str | None,
     cache_namespace: str,
     case_verdicts: list[tuple[str, str, str | None]],
+    toolchain_version: str | None = None,
+    target_package: str | None = None,
     failure_signatures: tuple[str, ...] = (),
     platform_isolated_targets: tuple[dict[str, str], ...] = (),
 ) -> ExecutionReceipt:
@@ -204,6 +229,8 @@ def build_execution_receipt(
         else:
             inconclusive += 1
 
+        if verdict == "disputed":
+            reason = f"disputed:{reason or verdict}"
         outcomes.append(
             OutcomeReceipt(
                 case_id=case_id,
@@ -228,6 +255,8 @@ def build_execution_receipt(
         oracle_lock_sha256=oracle_lock_sha,
         toolchain_lock_sha256=toolchain_lock_sha256,
         toolchain_digest=toolchain_digest,
+        toolchain_version=toolchain_version,
+        target_package=target_package or target_oracle,
         validation_sha=validation_sha,
         cache_namespace=cache_namespace,
         total_cases=len(outcomes),
@@ -269,6 +298,11 @@ def verify_execution_receipt_dict(raw: dict[str, Any]) -> tuple[bool, str]:
 
     if len(outcomes) != raw.get("total_cases"):
         return False, "TamperDetected:total_cases_count_mismatch"
+
+    if "executed_cases" in raw and raw["executed_cases"] != sum(
+        _outcome_was_executed(o.observed_outcome, o.rejection_reason) for o in outcomes
+    ):
+        return False, "TamperDetected:executed_cases_count_mismatch"
 
     matched_actual = sum(1 for o in outcomes if o.verdict_matched)
     if matched_actual != raw.get("matched"):

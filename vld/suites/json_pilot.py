@@ -14,6 +14,7 @@ from vld.comparator import ComparisonVerdict, Observation, arbitrate_oracles, co
 from vld.corpus import CorpusCAS
 from vld.generator import generate_json_case
 from vld.oracle import build_default_json_registry, eval_pure_rfc8259, execute_json_worker
+from vld.receipt import case_verdict_was_executed
 from vld.replay import (
     FAILURE_BUNDLE_SCHEMA,
     FailureBundle,
@@ -71,6 +72,10 @@ class PilotRunReport:
     oracle_lock_manifest: dict[str, Any] = field(default_factory=dict)
     platform_isolated_targets: tuple[dict[str, str], ...] = ()
 
+    @property
+    def executed_cases(self) -> int:
+        return sum(case_verdict_was_executed(verdict) for _, verdict, _ in self.case_verdicts)
+
     def exit_code(self) -> int:
         if self.mismatched > 0:
             return 1
@@ -85,6 +90,7 @@ class PilotRunReport:
             "mode": self.mode,
             "target_oracle": self.target_oracle,
             "total_cases": self.total_cases,
+            "executed_cases": self.executed_cases,
             "matched": self.matched,
             "mismatched": self.mismatched,
             "disputed": self.disputed,
@@ -168,6 +174,8 @@ def run_json_pilot(
     else:
         target_id = target
 
+    if target_id.startswith("kova-") and not reg.has(target_id):
+        raise ValueError(f"Kova target unavailable: {target_id}")
     target_desc = reg.get(target_id)
     assert target_desc.command is not None
     cmd = list(target_desc.command)

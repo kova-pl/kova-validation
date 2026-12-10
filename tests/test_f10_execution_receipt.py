@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from vld.cli import main as cli_main
 from vld.receipt import (
@@ -57,11 +59,15 @@ class TestF10ExecutionReceipt(unittest.TestCase):
             oracle_lock_manifest={"oracles": {"python-stdlib-json": {"version": "3.11"}}},
             toolchain_lock_sha256="b" * 64,
             toolchain_digest="c" * 64,
+            toolchain_version="kova 0.5.0-breaking",
+            target_package="std.json",
             validation_sha="d" * 40,
             cache_namespace=".keel-cache/vld-test",
             case_verdicts=[
                 ("case-1", "match", None),
                 ("case-2", "mismatch", "typed_structural_mismatch"),
+                ("case-3", "unsupported", "platform_isolated"),
+                ("case-4", "infra_error", "worker_startup_failure"),
             ],
             failure_signatures=("deadbeef12345678",),
         )
@@ -69,6 +75,11 @@ class TestF10ExecutionReceipt(unittest.TestCase):
         ok, status = verify_execution_receipt_dict(raw)
         self.assertTrue(ok)
         self.assertEqual(status, "ok")
+        self.assertEqual(raw["total_cases"], 4)
+        self.assertEqual(raw["executed_cases"], 2)
+        self.assertEqual(raw["target_package"], "std.json")
+        self.assertEqual(raw["toolchain_version"], "kova 0.5.0-breaking")
+        self.assertFalse(verify_execution_receipt_dict({**raw, "executed_cases": 4})[0])
 
         # Tamper 1: flip a case verdict without updating chain/body hash
         tampered_case = json.loads(json.dumps(raw))
@@ -106,12 +117,30 @@ class TestF10ExecutionReceipt(unittest.TestCase):
 
             # Corrupt the file on disk and verify exit code 1
             doc = json.loads(rcpt_path.read_text(encoding="utf-8"))
+            self.assertIsNone(doc["toolchain_digest"])
+            self.assertIsNone(doc["toolchain_version"])
+            self.assertEqual(doc["target_package"], "cpython-json-scanner")
             doc["toolchain_digest"] = "0" * 64
             rcpt_path.write_text(json.dumps(doc), encoding="utf-8")
             ok, reason = verify_execution_receipt_file(rcpt_path)
             self.assertFalse(ok)
             self.assertIn("TamperDetected", reason)
             self.assertEqual(cli_main(["verify-receipt", "--receipt", str(rcpt_path)]), 1)
+
+    def test_missing_kova_fails_before_suite_execution(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"PATH": tmp}):
+            receipt = Path(tmp) / "unexecuted.json"
+            for command in ("run", "fuzz"):
+                for args in (
+                    ["--require-kova"],
+                    ["--target", "kova-std-json"],
+                    ["--require-kova", "--toolchain", str(Path(tmp) / "missing-kova")],
+                ):
+                    with self.subTest(command=command, args=args):
+                        with patch("vld.cli.run_json_pilot") as runner:
+                            self.assertEqual(cli_main([command, "--receipt-out", str(receipt), *args]), 1)
+                            runner.assert_not_called()
+                        self.assertFalse(receipt.exists())
 
 
 if __name__ == "__main__":

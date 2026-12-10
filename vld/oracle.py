@@ -322,8 +322,8 @@ def _file_sha256(path: Path) -> str:
 
 
 def resolve_kova_binary(kova_binary: Path | None = None) -> Path | None:
-    if kova_binary is not None and kova_binary.is_file():
-        return kova_binary
+    if kova_binary is not None:
+        return kova_binary.resolve() if kova_binary.is_file() else None
     found = shutil.which("kova")
     if found:
         return Path(found)
