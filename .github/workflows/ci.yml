@@ -261,8 +261,8 @@ jobs:
       # The pinned driver-tck still imports drivers from the pre-split SDK.
       - uses: actions/checkout@v4
         with:
-          repository: jihuayu/keel
-          ref: 8e110c2dfdc300aa359359d81a523652601972bf
+          repository: kova-pl/kova
+          ref: f02260aba83ea654c7ca572a2fd0f783401c76d4
           path: tck-keel-source
           persist-credentials: false
       - uses: actions/setup-python@v5
