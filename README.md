@@ -40,6 +40,8 @@ Independent black-box semantic conformance, differential fuzzing, held-out anti-
   - `kovasmith_build_cas` (`VLD-C09`): Multi-module diamond `Mod {}` build graph, `--emit-depfile` transitive dependency verification, cold vs warm incremental CAS invalidation, CAS blob corruption detection (`kova cache verify|clean`), and self-hosted Stage-1 pipeline differential (`-O0` vs `--release` vs `--backend=direct -O0` + `kova test --json`).
   - `kovasmith_toolchain_compat` (`VLD-C10`): Historical `v0.4.3` -> `0.4.5` migration classifier (`E0920` retired `test` block, `E0921` line-oriented annotations vs unintended regressions), legacy `.keel` source compatibility, and 8-command public CLI/JSON contract regression (`kova fmt`, `check --format=json`, `lint --format=json`, `doc --json`, `inspect ai-context --format=json`, `emit-header`, `tidy --check --format=json`, `test --json`).
   - `evaluate-kovasmith` & `adr/ADR-0003-kovasmith-distribution-emi-oracle-mutation-study.md` (`VLD-C11`): End-to-end generation distribution & AST entropy study, EMI precondition soundness audit, static & empirical dual-oracle independence proof, and 8-suite compiler/backend/lifecycle/CAS/CLI mutation score & replay evaluation (`100%` kill & reproduction rate).
+- **[P-KOV-122] V1 White-Box Boundary & External Fixtures**:
+  - `audit-whitebox` & `adr/ADR-0004-whitebox-harness-boundary-and-reuse-map.md` (`VLD-H01`): Audits upstream `compiler/` (`stage1/` cutover), `runtime/` (`rt/` cutover), `std/testing/sim.kova`, `std/testing/snapshot/prop/prop.kova` (`CHOICE_LIMIT = 256`), `compiler/kir_verify.kova`, `compiler/coverage/llvm23_instrprof_covmap.kova`, and `cmake/sanitizers/runtime.cmake`; enforces separate `ASan+UBSan` vs `TSan` builds, zero core external reference dependencies, pairwise disjoint `H02`–`H10` minimal core write scopes, and probes external malformed UTF-8 / NUL / deep-nesting frontend resilience.
 
 ## CLI Quick Reference
 
@@ -63,6 +65,7 @@ python3 -m vld audit-targets
 python3 -m vld audit-ecosystem
 python3 -m vld evaluate-pilots --seed 42 --budget 20 --use-node
 python3 -m vld evaluate-kovasmith --seed 42 --sample-size 36 --use-node
+python3 -m vld audit-whitebox
 ```
 
 ## Governance & Licensing

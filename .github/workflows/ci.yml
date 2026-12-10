@@ -186,3 +186,6 @@ jobs:
 
       - name: Evaluate VLD-C11 KovaSmith Distribution, EMI, Oracle Independence & 8-Suite Mutation Score
         run: python3 -m vld evaluate-kovasmith --seed 42 --sample-size 36 --use-node
+
+      - name: Audit VLD-H01 White-Box Harness Boundary, Thin ABI & Malformed Frontend Resilience
+        run: python3 -m vld audit-whitebox

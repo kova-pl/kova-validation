@@ -1,0 +1,374 @@
+{
+  "schema_version": "kova.vld.whitebox_harness_boundary.v1",
+  "governance_issue": "KOV-1072",
+  "milestone": "[P-KOV-122] V1 — 内部 fuzz / 并发 / runtime 负例",
+  "audited_upstream_repo": "kova-pl/kova",
+  "core_invariants": {
+    "core_external_reference_dependencies": 0,
+    "delete_existing_tests_or_facilities": false,
+    "default_release_build_overhead_pct": 0.0,
+    "asan_ubsan_and_tsan_separate_builds": true,
+    "instrprof_source_coverage_never_claimed_as_edge_feedback": true,
+    "large_corpora_and_multi_oracle_models_live_only_in_external_repo": true
+  },
+  "migration_path_map": [
+    {
+      "legacy_prefix": "stage1/",
+      "canonical_prefix": "compiler/",
+      "status": "completed_in_main",
+      "verified_file_count": 323,
+      "alignment_project": "Kova — Post-release Repository Architecture & Source Layout"
+    },
+    {
+      "legacy_prefix": "rt/",
+      "canonical_prefix": "runtime/",
+      "status": "completed_in_main",
+      "verified_subtrees": [
+        "runtime/abi/include/keel/runtime/",
+        "runtime/native/",
+        "runtime/mem/",
+        "runtime/sync/",
+        "runtime/coro/",
+        "runtime/io/",
+        "runtime/sched/",
+        "runtime/obs/",
+        "runtime/sys/"
+      ],
+      "alignment_project": "Kova — Post-release Repository Architecture & Source Layout"
+    },
+    {
+      "legacy_prefix": "keel.mod",
+      "canonical_prefix": "mod.kova",
+      "status": "completed_with_legacy_fallback",
+      "alignment_project": "Kova — Post-release Repository Architecture & Source Layout"
+    }
+  ],
+  "existing_facilities_reuse_ledger": [
+    {
+      "facility_id": "std.testing.sim",
+      "upstream_paths": [
+        "std/testing/sim.kova",
+        "runtime/abi/include/keel/runtime/rt_sim.h"
+      ],
+      "capabilities": [
+        "DecisionLog (keel_std_decision_log_*)",
+        "virtual node clocks & deterministic network partition/drop/jitter",
+        "keel_std_sim_shrink & trace_hash"
+      ],
+      "reuse_strategy": "Reuse directly for VLD-H07/H08 scheduling & fault traces; never duplicate virtual clock engine in core",
+      "preserve_existing": true
+    },
+    {
+      "facility_id": "std.testing.snapshot.prop",
+      "upstream_paths": [
+        "std/testing/snapshot/prop/prop.kova",
+        "tests/issues/087_snapshot/prop_shrink_test.kova"
+      ],
+      "capabilities": [
+        "PropCtx deterministic choice replay (`keel-prop-v1 ` header)",
+        "Fixed CHOICE_LIMIT = 256 in-memory tape"
+      ],
+      "identified_gap": "CHOICE_LIMIT = 256 silently sets state.overflow = true and returns 0 on index == 256",
+      "reuse_strategy": "VLD-H05 adds explicit ChoiceLimit error surfacing + external full-payload file replay bypass for >256-step workloads while preserving `keel-prop-v1 ` compatibility",
+      "preserve_existing": true
+    },
+    {
+      "facility_id": "compiler.kir_verifier_h03",
+      "upstream_paths": [
+        "compiler/kir_verify.kova",
+        "compiler/kova_s1_codegen.kova",
+        "compiler/driver_verify.kova"
+      ],
+      "capabilities": [
+        "Mid-end KIR invariant gate after closure conversion, cleanup insertion, and stackless coroutine legalization (KOV-1084 Done)"
+      ],
+      "reuse_strategy": "Consumed as completed VLD-H03 baseline for VLD-H09/H10 IR fault injection",
+      "preserve_existing": true
+    },
+    {
+      "facility_id": "compiler.coverage.llvm23_instrprof",
+      "upstream_paths": [
+        "compiler/coverage/llvm23_instrprof_covmap.kova",
+        "compiler/coverage/lcov_json_lsp_reporter.kova",
+        "tests/coverage/test_c2_llvm23_instrprof.kova",
+        "tests/coverage/test_c4_lcov_lsp_e2e.kova"
+      ],
+      "capabilities": [
+        "LLVM 23 CovMapVersion::Version7 counter mapping, .proftext/LCOV/LSP source coverage reporting"
+      ],
+      "reuse_strategy": "Used strictly as offline source/region coverage audit (`signal_kind=source_coverage`); never conflated with SanitizerCoverage 8-bit PC-guard edge feedback",
+      "preserve_existing": true
+    },
+    {
+      "facility_id": "cmake.sanitizers.runtime",
+      "upstream_paths": [
+        "cmake/sanitizers/runtime.cmake",
+        "tests/test_err_guard_native_sanitizers.py"
+      ],
+      "capabilities": [
+        "Compiles keel_rt_sanitizer static archive under address,undefined or thread (separate builds)"
+      ],
+      "identified_gap": "Currently links keel_rt_sanitizer only into kova_runtime_sanitizer_smoke (tests/dwu/027/runtime_smoke.c); embedded compiler linker still links uninstrumented runtime archives",
+      "reuse_strategy": "VLD-H04 extends keel_rt_sanitizer linking to dedicated fuzz/harness targets and FFI entrypoints without altering default SDK/release linker paths",
+      "preserve_existing": true
+    },
+    {
+      "facility_id": "tests.std_compress.security_fuzz",
+      "upstream_paths": [
+        "tests/std_compress/compress_security_fuzz_test.kova"
+      ],
+      "capabilities": [
+        "Deterministic xorshift64* bomb, Zip-Slip, Tar-Slip, PAX path escape & truncation regression gate"
+      ],
+      "reuse_strategy": "Keep as fast deterministic in-repo security gate; large mutational corpora stay in kova-validation (VLD-S04)",
+      "preserve_existing": true
+    },
+    {
+      "facility_id": "formal_verification_and_kov26_reducer",
+      "upstream_paths": [
+        "tools/fv_verify/abi_compact_tv.py",
+        "tools/fv_verify/arena_escape_tv.py",
+        "tools/fv_verify/backend_ir_wasm_tv.py",
+        "compiler/abi_verif_arena_escape.kova",
+        "compiler/rt_verif_coro.kova",
+        "compiler/rt_verif_io_mem.kova",
+        "compiler/rt_verif_sync.kova"
+      ],
+      "capabilities": [
+        "Translation validation, I-3/I-4 ownership/suspension static proof checks, and KOV-26 RFC-0017 signature-preserving IR/source reduction"
+      ],
+      "reuse_strategy": "Dynamic harnesses complement static I-3/I-4 & TV proofs at FFI/runtime boundaries without duplicating Lean4/SMT engines",
+      "preserve_existing": true
+    }
+  ],
+  "thin_harness_abi_contract": {
+    "descriptor_schema": "kova.vld.whitebox_harness_descriptor.v1",
+    "c_entrypoint_signature": "int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)",
+    "standalone_replay_cli_flag": "--vld-harness-replay <input_file>",
+    "allowed_sanitizer_profiles": [
+      "none",
+      "asan_ubsan",
+      "tsan"
+    ],
+    "forbidden_combined_sanitizers": [
+      ["asan_ubsan", "tsan"]
+    ],
+    "allowed_feedback_signals": {
+      "none": {
+        "can_claim_coverage_guided": false
+      },
+      "llvm23_instrprof_source_cov": {
+        "can_claim_coverage_guided": false
+      },
+      "sanitizer_cov_8bit_counters": {
+        "can_claim_coverage_guided": true
+      }
+    },
+    "resource_limits_defaults": {
+      "max_input_bytes": 65536,
+      "max_ast_or_ir_recursion_depth": 256,
+      "max_arena_alloc_bytes": 67108864,
+      "per_input_timeout_ms": 2000
+    },
+    "exit_code_semantics": {
+      "0": "Handled input (clean parse/execution or structured Kova diagnostic rejection without crash)",
+      "101": "Expected Kova deterministic runtime trap (overflow, div-zero, bounds, explicit panic)",
+      "77": "Sanitizer / libFuzzer / invariant assertion abort (actionable white-box bug finding)",
+      "124": "Per-input timeout / non-termination hang finding"
+    }
+  },
+  "active_upstream_conflict_watch": [
+    {
+      "issue_id": "KOV-1381",
+      "upstream_status": "In Progress",
+      "touched_scope": ["compiler/**"],
+      "coordination_rule": "Hold core `compiler/` edits for VLD-H02 until KOV-1381 ablation wave quiescent; prepare external malformed-byte corpus in kova-validation first"
+    },
+    {
+      "issue_id": "KOV-72",
+      "upstream_status": "In Progress",
+      "touched_scope": ["std/decimal/**", "std/math/bigint/**"],
+      "coordination_rule": "Disjoint from runtime/ & cmake/sanitizers/, avoid std/math/** edits"
+    }
+  ],
+  "whitebox_vs_blackbox_target_matrix": [
+    {
+      "ticket_id": "KOV-1083",
+      "code": "VLD-H02",
+      "subsystem": "Lexer & Parser White-Box Fuzz Harness",
+      "status": "Backlog",
+      "core_targets": [
+        "compiler/lexer.kova",
+        "compiler/parser.kova",
+        "compiler/parser_decl_helpers.kova",
+        "compiler/parser_types_sigs.kova"
+      ],
+      "minimal_core_write_scope": [
+        "tests/fuzz/lexer_parser_fuzz_entry.kova",
+        "cmake/fuzz/frontend_fuzz.cmake"
+      ],
+      "external_repo_deliverables": [
+        "Malformed UTF-8, NUL-byte, deep-nesting, truncated-EOF, annotation-storm seed & mutation corpus",
+        "Diagnostic span & `kova fmt` roundtrip oracle on accepted inputs"
+      ],
+      "sanitizer_builds": ["asan_ubsan"],
+      "core_external_deps": 0
+    },
+    {
+      "ticket_id": "KOV-1084",
+      "code": "VLD-H03",
+      "subsystem": "HIR/KIR Verifier & Optimization Pass White-Box Gate",
+      "status": "Done",
+      "core_targets": [
+        "compiler/kir_verify.kova",
+        "compiler/kova_s1_codegen.kova",
+        "compiler/hir_kir.kova"
+      ],
+      "minimal_core_write_scope": [],
+      "external_repo_deliverables": [
+        "Consumed as completed 3-stage KIR verifier gate (closure conversion, cleanup insertion, stackless coro legalization)"
+      ],
+      "sanitizer_builds": ["none", "asan_ubsan"],
+      "core_external_deps": 0
+    },
+    {
+      "ticket_id": "KOV-1085",
+      "code": "VLD-H04",
+      "subsystem": "Runtime Sanitizer Full Object Instrumentation & FFI Harness",
+      "status": "Backlog",
+      "core_targets": [
+        "cmake/sanitizers/runtime.cmake",
+        "runtime/native/keel_rt.c",
+        "runtime/native/rt_mem_arena.c",
+        "runtime/native/rt_keel_abi.c",
+        "runtime/abi/include/keel/runtime/rt_keel_abi.h"
+      ],
+      "minimal_core_write_scope": [
+        "cmake/sanitizers/runtime.cmake",
+        "tests/fuzz/rt_ffi_sanitizer_harness.c"
+      ],
+      "external_repo_deliverables": [
+        "Separate ASan+UBSan vs TSan build verification matrix & intentional UAF/UB/race fault-injection probes"
+      ],
+      "sanitizer_builds": ["asan_ubsan", "tsan"],
+      "core_external_deps": 0
+    },
+    {
+      "ticket_id": "KOV-1097",
+      "code": "VLD-H05",
+      "subsystem": "Prop / DecisionLog (>256 Choices) & External Replay Entry",
+      "status": "Backlog",
+      "core_targets": [
+        "std/testing/snapshot/prop/prop.kova",
+        "std/testing/sim.kova"
+      ],
+      "minimal_core_write_scope": [
+        "std/testing/snapshot/prop/prop.kova",
+        "tests/issues/087_snapshot/prop_shrink_test.kova"
+      ],
+      "external_repo_deliverables": [
+        "Versioned `kova.vld.decision_trace.v2` unbounded external trace serializer & truncation-free large-case replay driver"
+      ],
+      "sanitizer_builds": ["none"],
+      "core_external_deps": 0
+    },
+    {
+      "ticket_id": "KOV-1098",
+      "code": "VLD-H06",
+      "subsystem": "Allocator / Arena / FrozenSlot Resource Lifecycle Stateful Harness",
+      "status": "Backlog",
+      "core_targets": [
+        "runtime/mem/arena.kova",
+        "runtime/mem/frozen_slot.kova",
+        "runtime/mem/allocation.kova",
+        "runtime/native/rt_mem_arena.c"
+      ],
+      "minimal_core_write_scope": [
+        "tests/fuzz/rt_allocator_lifecycle_harness.kova"
+      ],
+      "external_repo_deliverables": [
+        "Bounded allocate/free/borrow/move/cancel sequence generator & exact-once release / zero-leak reference state machine"
+      ],
+      "sanitizer_builds": ["asan_ubsan"],
+      "core_external_deps": 0
+    },
+    {
+      "ticket_id": "KOV-1116",
+      "code": "VLD-H07",
+      "subsystem": "Deterministic Scheduling & Concurrency State Machine (Channel/Mutex/RWLock)",
+      "status": "Backlog",
+      "core_targets": [
+        "runtime/sync/channel.kova",
+        "runtime/sync/mpmc.kova",
+        "runtime/sync/mutex_sem.kova",
+        "runtime/sync/shared_lock.kova",
+        "runtime/native/rt_sync.c"
+      ],
+      "minimal_core_write_scope": [
+        "tests/conformance/rt_sync_sim_trace_harness.kova"
+      ],
+      "external_repo_deliverables": [
+        "Independent Happens-Before / Linearizability & Deadlock checker separated cleanly from TSan race reports"
+      ],
+      "sanitizer_builds": ["tsan"],
+      "core_external_deps": 0
+    },
+    {
+      "ticket_id": "KOV-1117",
+      "code": "VLD-H08",
+      "subsystem": "Coroutine Stackless/Stackful Cancellation, I/O Fault Injection & Cleanup",
+      "status": "Backlog",
+      "core_targets": [
+        "runtime/coro.kova",
+        "runtime/coro/carrier.kova",
+        "runtime/coro/stack_pool.kova",
+        "runtime/native/rt_coro.c",
+        "runtime/native/rt_stackless.c",
+        "runtime/io/reactor.kova"
+      ],
+      "minimal_core_write_scope": [
+        "tests/conformance/rt_coro_cancel_projection_harness.kova"
+      ],
+      "external_repo_deliverables": [
+        "Sync vs stackless vs stackful event-projection equivalence oracle, virtual packet split/drop injector & zero-orphan cleanup verifier"
+      ],
+      "sanitizer_builds": ["asan_ubsan", "tsan"],
+      "core_external_deps": 0
+    },
+    {
+      "ticket_id": "KOV-1118",
+      "code": "VLD-H09",
+      "subsystem": "Core Coverage Feedback ABI, External Harness Manifest & Regression Upstream Flow",
+      "status": "Backlog",
+      "core_targets": [
+        "compiler/coverage/llvm23_instrprof_covmap.kova",
+        "cmake/sanitizers/runtime.cmake"
+      ],
+      "minimal_core_write_scope": [
+        "cmake/fuzz/export_harness_manifest.cmake"
+      ],
+      "external_repo_deliverables": [
+        "HarnessDescriptor v1 validator, legacy-to-canonical path resolver, and minimal deterministic `.kova` repro exporter"
+      ],
+      "sanitizer_builds": ["asan_ubsan", "tsan"],
+      "core_external_deps": 0
+    },
+    {
+      "ticket_id": "KOV-1119",
+      "code": "VLD-H10",
+      "subsystem": "White-Box Dynamic Verification Integration & 3-Layer Fault Injection Study",
+      "status": "Backlog",
+      "core_targets": [
+        "compiler/lexer.kova",
+        "compiler/kir_verify.kova",
+        "runtime/native/rt_mem_arena.c"
+      ],
+      "minimal_core_write_scope": [],
+      "external_repo_deliverables": [
+        "Fixed-seed frontend crash + IR invariant breach + memory error fault-injection evaluation & uninstrumented-gap report"
+      ],
+      "sanitizer_builds": ["asan_ubsan", "tsan"],
+      "core_external_deps": 0
+    }
+  ]
+}

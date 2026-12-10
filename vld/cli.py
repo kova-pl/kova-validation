@@ -111,6 +111,7 @@ from vld.toolchain_probe import (
 from vld.pilot_eval import evaluate_three_pilots
 from vld.kovasmith.model import audit_kovasmith_model_and_matrix
 from vld.kovasmith.evaluation import evaluate_kovasmith_v1
+from vld.whitebox_boundary import audit_whitebox_boundary
 from vld.suites.kovasmith_negative import replay_kovasmith_negative_failure_bundle, run_kovasmith_negative_suite
 from vld.suites.kovasmith_backends import replay_kovasmith_backends_failure_bundle, run_kovasmith_backends_suite
 from vld.suites.kovasmith_emi import replay_kovasmith_emi_failure_bundle, run_kovasmith_emi_suite
@@ -817,6 +818,21 @@ def cmd_audit_ecosystem(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_audit_whitebox(args: argparse.Namespace) -> int:
+    kova_bin = Path(args.toolchain) if args.toolchain else None
+    desc, _ = resolve_build_descriptor(
+        channel="nightly", kova_binary=kova_bin, repo_root=REPO_ROOT, require_binary=False
+    )
+    resolved_kova = Path(desc.binary_path) if desc.binary_path else kova_bin
+    try:
+        summary = audit_whitebox_boundary(REPO_ROOT, kova_binary=resolved_kova)
+    except Exception as exc:
+        print(json.dumps({"status": "error", "error": str(exc)}, indent=2, ensure_ascii=False))
+        return 1
+    print(json.dumps(summary, indent=2, ensure_ascii=False))
+    return 0 if summary["status"] == "ok" else 1
+
+
 def cmd_audit_kovasmith(args: argparse.Namespace) -> int:
     try:
         summary = audit_kovasmith_model_and_matrix(REPO_ROOT)
@@ -930,6 +946,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="Audit VLD-C01 KovaSmith Program Model v1, support matrix, legality checker, and reference defect self-tests",
     )
     p_ks.set_defaults(func=cmd_audit_kovasmith)
+
+    p_wb = sub.add_parser(
+        "audit-whitebox",
+        help="Audit VLD-H01 core white-box harness boundary, thin C ABI contract, disjoint write scopes & frontend resilience",
+    )
+    p_wb.add_argument("--toolchain", default=None)
+    p_wb.set_defaults(func=cmd_audit_whitebox)
 
     p_ev = sub.add_parser("evaluate-pilots", help="Run VLD-S17 three-pilot baseline, mutation score & replay evaluation")
     p_ev.add_argument("--seed", type=int, default=42)
