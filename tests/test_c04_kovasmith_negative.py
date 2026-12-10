@@ -7,6 +7,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from vld.kovasmith.generator import generate_kovasmith_program
 from vld.kovasmith.negative import (
@@ -38,8 +39,18 @@ def _find_optional_kova_bin() -> Path | None:
 
 
 class TestC04KovaSmithNegativeDiagnostics(unittest.TestCase):
+    def test_missing_compiler_marks_negative_suite_inconclusive(self) -> None:
+        with patch("vld.suites.kovasmith_negative.resolve_kova_binary", return_value=None):
+            report = run_kovasmith_negative_suite(REPO_ROOT)
+        self.assertEqual(report.inconclusive, report.total_cases)
+        self.assertEqual((report.matched, report.mismatched, report.exit_code()), (0, 0, 2))
+        self.assertEqual(report.oracles_used, ())
+        self.assertEqual(report.failure_bundles, ())
+
     def test_all_nine_single_rule_negative_categories_and_fuzz_against_kova(self) -> None:
         kova_bin = _find_optional_kova_bin()
+        if kova_bin is None:
+            self.skipTest("Kova compiler unavailable")
         corpus_rep = run_kovasmith_negative_suite(
             REPO_ROOT,
             mode="corpus",
@@ -62,6 +73,8 @@ class TestC04KovaSmithNegativeDiagnostics(unittest.TestCase):
 
     def test_false_accept_false_reject_and_ice_detection_plus_negative_minimization(self) -> None:
         kova_bin = _find_optional_kova_bin()
+        if kova_bin is None:
+            self.skipTest("Kova compiler unavailable")
         seed_prog, _, _ = generate_kovasmith_program(42, 0)
         neg_case = mutate_single_rule_negative(seed_prog, "type_mismatch")
         orig_lines = len(neg_case.source_text.splitlines())

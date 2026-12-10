@@ -69,7 +69,10 @@ def _eval_single(
     *,
     resolved_kova: Path | None,
     fault_mode: str = "none",
-) -> tuple[ComparisonVerdict, str]:
+) -> ComparisonVerdict:
+    if resolved_kova is None:
+        return ComparisonVerdict("inconclusive", "unsupported", "typed_structural", "kova compiler unavailable")
+
     ref_trace = evaluate_lifecycle_reference(prog, fault_mode="none")
     ref_obs = Observation(
         "kovasmith-lifecycle-stack-ref",
@@ -90,12 +93,8 @@ def _eval_single(
     cmat = evaluate_lifecycle_constraint_matrix(resolved_kova, prog, fault_mode=diag_fault)
     obs_constraints = {k: v.classification for k, v in cmat.items()}
 
-    if resolved_kova is not None:
-        target_id = "kova-compiler-lifecycle"
-        tres = compile_and_run_lifecycle_kova(resolved_kova, prog, fault_mode=run_fault)
-    else:
-        target_id = "kovasmith-lifecycle-fallback"
-        tres = evaluate_lifecycle_reference(prog, fault_mode=run_fault)
+    target_id = "kova-compiler-lifecycle"
+    tres = compile_and_run_lifecycle_kova(resolved_kova, prog, fault_mode=run_fault)
 
     if tres.outcome == "Pass":
         t_obs = Observation(
@@ -105,7 +104,7 @@ def _eval_single(
         )
     else:
         t_obs = Observation(target_id, "reject", error_category=tres.trap or tres.outcome)
-    return arbitrate_oracles(t_obs, [ref_obs], mode="typed_structural"), target_id
+    return arbitrate_oracles(t_obs, [ref_obs], mode="typed_structural")
 
 
 def run_kovasmith_lifecycle_suite(
@@ -123,8 +122,8 @@ def run_kovasmith_lifecycle_suite(
     del target, use_node_oracle
     resolved_kova = resolve_kova_binary(kova_binary)
     reg = build_kovasmith_lifecycle_registry(repo_root, kova_binary=resolved_kova)
-    target_id = "kova-compiler-lifecycle" if resolved_kova is not None else "kovasmith-lifecycle-fallback"
-    oracles_used = (target_id, "kovasmith-lifecycle-stack-ref")
+    target_id = "kova-compiler-lifecycle"
+    oracles_used = (target_id, "kovasmith-lifecycle-stack-ref") if resolved_kova is not None else ()
 
     cases: list[tuple[str, KSLifecycleProgram, int | None, tuple[int, ...]]] = []
     if mode in ("corpus", "all"):
@@ -140,14 +139,17 @@ def run_kovasmith_lifecycle_suite(
 
     matched = 0
     mismatched = 0
+    inconclusive = 0
     bundles: list[FailureBundle] = []
     case_verdicts: list[tuple[str, str, str | None]] = []
 
     for cid, prog, cseed, dlog in cases:
-        verdict, _ = _eval_single(prog, resolved_kova=resolved_kova, fault_mode=fault_mode)
+        verdict = _eval_single(prog, resolved_kova=resolved_kova, fault_mode=fault_mode)
         case_verdicts.append((cid, verdict.verdict, verdict.reason))
         if verdict.verdict == "match":
             matched += 1
+        elif verdict.verdict == "inconclusive":
+            inconclusive += 1
         else:
             mismatched += 1
             sig = compute_failure_signature("kovasmith_lifecycle", verdict.verdict, verdict.outcome, verdict.reason or "")
@@ -180,7 +182,7 @@ def run_kovasmith_lifecycle_suite(
         matched=matched,
         mismatched=mismatched,
         disputed=0,
-        inconclusive=0,
+        inconclusive=inconclusive,
         oracles_used=oracles_used,
         failure_bundles=tuple(bundles),
         case_verdicts=tuple(case_verdicts),
@@ -197,6 +199,4 @@ def replay_kovasmith_lifecycle_failure_bundle(
 ) -> ComparisonVerdict:
     del repo_root
     prog = KSLifecycleProgram.from_dict(json.loads(bytes.fromhex(bundle.input_hex).decode("utf-8")))
-    resolved_kova = resolve_kova_binary(kova_binary) if "kova-compiler-lifecycle" in bundle.oracles else None
-    verdict, _ = _eval_single(prog, resolved_kova=resolved_kova, fault_mode=fault_mode)
-    return verdict
+    return _eval_single(prog, resolved_kova=resolve_kova_binary(kova_binary), fault_mode=fault_mode)

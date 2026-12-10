@@ -72,15 +72,16 @@ def _evaluate_single_negative_case(
     resolved_kova: Path | None,
     fault_mode: str = "none",
 ) -> tuple[ComparisonVerdict, str]:
+    target_id = "kova-check-json-diagnostics"
+    diag_verdict = evaluate_negative_case_with_kova(resolved_kova, case, fault_mode=fault_mode)
+    if diag_verdict.classification == "Inconclusive":
+        return ComparisonVerdict("inconclusive", "unsupported", "typed_structural", diag_verdict.detail), target_id
+
     expected_class = "ExpectedAccept" if case.polarity == "positive_control" else "ExpectedReject"
     ref_obs = Observation(
         "kovasmith-single-rule-contract-oracle",
         "ok",
         value={"classification": expected_class, "category": case.category},
-    )
-    target_id = "kova-check-json-diagnostics" if resolved_kova is not None else "kovasmith-offline-diag-target"
-    diag_verdict = evaluate_negative_case_with_kova(
-        resolved_kova, case, fault_mode=fault_mode
     )
     target_obs = Observation(
         target_id,
@@ -105,8 +106,8 @@ def run_kovasmith_negative_suite(
     del target, use_node_oracle
     resolved_kova = resolve_kova_binary(kova_binary)
     reg = build_kovasmith_negative_registry(repo_root, kova_binary=resolved_kova)
-    target_id = "kova-check-json-diagnostics" if resolved_kova is not None else "kovasmith-offline-diag-target"
-    oracles_used = [target_id, "kovasmith-single-rule-contract-oracle"]
+    target_id = "kova-check-json-diagnostics"
+    oracles_used = (target_id, "kovasmith-single-rule-contract-oracle") if resolved_kova is not None else ()
 
     cases: list[tuple[str, NegativeCase, int | None, tuple[int, ...]]] = []
     if mode in ("corpus", "all"):
@@ -211,7 +212,7 @@ def replay_kovasmith_negative_failure_bundle(
 ) -> ComparisonVerdict:
     del repo_root
     ncase = NegativeCase.from_dict(json.loads(bytes.fromhex(bundle.input_hex).decode("utf-8")))
-    resolved_kova = resolve_kova_binary(kova_binary) if "kova-check-json-diagnostics" in bundle.oracles else None
+    resolved_kova = resolve_kova_binary(kova_binary)
     verdict, _ = _evaluate_single_negative_case(
         ncase, resolved_kova=resolved_kova, fault_mode=fault_mode
     )
