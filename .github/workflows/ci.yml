@@ -171,3 +171,9 @@ jobs:
           python3 -m vld run --suite kovasmith_emi --receipt-out /tmp/kovasmith-emi-receipt.json
           python3 -m vld verify-receipt --receipt /tmp/kovasmith-emi-receipt.json
           python3 -m vld fuzz --suite kovasmith_emi --seed 42 --budget 2
+
+      - name: Run KovaSmith Build Graph, Incremental CAS & Bootstrap Differential Suite (VLD-C09)
+        run: |
+          python3 -m vld run --suite kovasmith_build_cas --receipt-out /tmp/kovasmith-cas-receipt.json
+          python3 -m vld verify-receipt --receipt /tmp/kovasmith-cas-receipt.json
+          python3 -m vld fuzz --suite kovasmith_build_cas --seed 42 --budget 1
