@@ -2,6 +2,7 @@
 
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import tempfile
@@ -28,6 +29,22 @@ HAS_NODE_24 = _has_node_24()
 
 
 class TestStdWeb(unittest.TestCase):
+    def test_ci_commands_pass_cli_target_validation(self):
+        workflow = (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+        commands = [
+            shlex.split(line)[3:]
+            for line in map(str.strip, workflow.splitlines())
+            if line.startswith("python3 -m vld ") and "--suite std_web" in line
+        ]
+        self.assertCountEqual([args[0] for args in commands], ["run", "fuzz"])
+        for args in commands:
+            # SDK discovery is reached only after CLI target validation.
+            with self.subTest(args=args), patch(
+                "vld.cli.resolve_web_sdk", side_effect=FileNotFoundError("SDK unavailable")
+            ) as resolve_sdk:
+                main(args)
+                resolve_sdk.assert_called_once()
+
     def _sdk(self, root):
         compiler = root / "kova"
         # Discovery may use the compiler location; runtime execution must never invoke it.
