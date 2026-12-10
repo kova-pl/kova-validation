@@ -1,0 +1,70 @@
+//! Exercise the public std.sql in-memory database, prepared statements and transactions.
+package main
+
+import std.fmt.{fmt_i64}
+import std.fs.{OsFs}
+import std.os.{args, exit}
+import std.sql.{SqlDb, SqlRuntimeErr}
+import std.text.{parse_i64}
+
+fn observe(move db: SqlDb, operation: String, key: i64, body: String) -> Result[String, SqlRuntimeErr] {
+    defer db.close()
+    if operation == "bind" {
+        let insert = try db.prepare("INSERT INTO entries (id, body) VALUES (?, ?)")
+        defer insert.finalize()
+        try insert.bind_i64(1, key)
+        try insert.bind_text(2, body)
+        let _written = try insert.exec()
+
+        let query = try db.prepare("SELECT body FROM entries WHERE id = ?")
+        defer query.finalize()
+        try query.bind_i64(1, key)
+        if try query.step() {
+            return query.col_text(0)
+        }
+        return Err(SqlRuntimeErr { message: "bound value could not be read back" })
+    }
+    if operation == "commit" || operation == "rollback" {
+        let tx = try db.transaction()
+        defer tx.rollback_if_uncommitted()
+        let _written = try tx.exec("INSERT INTO entries (id, body) VALUES (1, 'in transaction')")
+        if operation == "commit" {
+            try tx.commit()
+        } else {
+            try tx.rollback()
+        }
+    }
+    if operation == "missing_table" {
+        let _missing = try db.exec("DELETE FROM absent")
+        return Ok("null")
+    }
+    let stmt = try db.prepare("SELECT id FROM entries WHERE id = 1")
+    defer stmt.finalize()
+    if try stmt.step() {
+        let value = try stmt.col_i64(0)
+        return Ok(fmt_i64(value))
+    }
+    return Ok("0")
+}
+
+fn main() -> void {
+    let argv = args()
+    let Some(root) = argv.get(1) else { exit(2); return }
+    let Some(operation) = argv.get(2) else { exit(2); return }
+    let Some(key_text) = argv.get(3) else { exit(2); return }
+    let Some(body) = argv.get(4) else { exit(2); return }
+    let Some(key) = parse_i64(key_text) else { exit(2); return }
+    let fs = OsFs.open(root) catch { exit(2); return }
+    let db = SqlDb.open_memory() catch { exit(2); return }
+    let _created = db.exec("CREATE TABLE entries (id INT, body TEXT)") catch {
+        db.close()
+        exit(2)
+        return
+    }
+    let result = observe(move db, operation, key, body) catch error {
+        fs.write_all("error.txt", error.message) catch { exit(2); return }
+        exit(1)
+        return
+    }
+    fs.write_all("result.txt", result) catch { exit(2); return }
+}

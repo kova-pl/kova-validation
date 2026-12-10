@@ -7,6 +7,24 @@
   },
   "targets": [
     {
+      "package": "std.sql",
+      "tier": "p1",
+      "ticket": "KOV-1424",
+      "suite": "std_sql",
+      "status": "active_p1",
+      "authoritative_spec": "Public std.sql prepared statement and transaction API, SQLite-compatible SQL subset",
+      "independent_oracles": [
+        {
+          "id": "python-sqlite3-engine",
+          "underlying_impl": "sqlite3"
+        }
+      ],
+      "shared_impl_risk": "none",
+      "valid_input_domain": "In-memory tables, signed 64-bit bind keys and UTF-8 text without NUL, commit and rollback",
+      "error_categories": ["sql_error"],
+      "known_divergences": []
+    },
+    {
       "package": "std.json",
       "tier": "pilot_v1",
       "ticket": "KOV-1088",
@@ -519,9 +537,7 @@
   "external_ecosystem_boundaries": [
     {
       "repository": "kova-pl/driver-tck",
-      "related_stdlib": [
-        "std.sql"
-      ],
+      "related_stdlib": [],
       "ownership": "external_repo_tck_do_not_duplicate",
       "integration_ticket": "KOV-1108",
       "note": "Wire-protocol database driver TCK and Toxiproxy fault tests stay in kova-pl/driver-tck; kova-validation consumes published TCK receipts only."

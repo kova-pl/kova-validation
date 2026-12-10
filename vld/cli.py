@@ -41,6 +41,7 @@ from vld.suites.compress_pilot import (
     run_compress_pilot,
 )
 from vld.suites.json_pilot import PilotRunReport, replay_json_failure_bundle, run_json_pilot
+from vld.suites.std_sql import SQL_SUITE
 from vld.suites.regex_linear import (
     build_regex_registry,
     eval_python_regex_oracle,
@@ -193,6 +194,7 @@ def cmd_validate_fixtures(args: argparse.Namespace) -> int:
 def cmd_run_or_fuzz(args: argparse.Namespace, *, mode: str) -> int:
     suite_runners = {
         "json_pilot": run_json_pilot,
+        "std_sql": SQL_SUITE.run,
         "collections_pilot": run_collections_pilot,
         "compress_pilot": run_compress_pilot,
         "bytes_encoding_hash": run_bytes_suite,
@@ -730,6 +732,7 @@ def cmd_replay(args: argparse.Namespace) -> int:
     kova_bin = Path(args.toolchain) if args.toolchain else None
     replayers = {
         "json_pilot": replay_json_failure_bundle,
+        "std_sql": SQL_SUITE.replay,
         "collections_pilot": replay_collections_failure_bundle,
         "compress_pilot": replay_compress_failure_bundle,
         "bytes_encoding_hash": replay_bytes_failure_bundle,
