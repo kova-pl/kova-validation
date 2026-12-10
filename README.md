@@ -60,7 +60,8 @@ python3 -m vld fuzz --suite collections_pilot --seed 42 --budget 50 --use-node
 python3 -m vld audit-ecosystem
 python3 -m vld run --suite std_sql --require-kova
 python3 -m vld run --suite std_web --require-kova
-python3 -m vld run --suite http_wire --require-kova --driver-tck-report /path/to/driver-tck/report.json
+python3 -m vld run-driver-tck --checkout /path/to/driver-tck --toolchain /path/to/driver-sdk/bin/keelc --run-dir /tmp/http-tck --record-out /tmp/http-tck-run.json
+python3 -m vld run --suite http_wire --require-kova --require-driver-tck --driver-tck-report /tmp/http-tck/report.json --driver-tck-record /tmp/http-tck-run.json
 
 # Single-input comparison, FailureBundle replay, SDK/ecosystem audits & 3-pilot mutation evaluation
 python3 -m vld compare --suite json_pilot --input '{"a": 1}'
@@ -72,7 +73,7 @@ python3 -m vld evaluate-kovasmith --seed 42 --sample-size 36 --use-node
 
 Keep the digest from `--receipt-record-out` in the trusted run environment or deliver it through an authenticated channel. The verifier uses that digest to bind the receipt's complete case set and metadata to the original run.
 
-VLD-S14 accepts a driver-tck v1.0 report produced with `tck run --protocol http --runner both --format json` at the catalog revision recorded in `suites/http_wire/driver_tck_catalog.v1.json`. The catalog contains all 27 upstream HTTP scenarios across L1, L2, Crosstalk, and Soak. Keep the TCK artifact directory available for soak evidence. The VLD-S14 report and receipt bind the ingested report's digest and coverage separately from the local wire-suite outcomes.
+VLD-S14 gates all 27 upstream HTTP scenarios across L1, L2, Crosstalk, and Soak. Use `run-driver-tck` with the checkout pinned in `suites/http_wire/driver_tck_catalog.v1.json` and the compiler and SDK supported by that revision. Keep the report and its referenced artifacts together, and retain the producer record in the trusted run environment. Both VLD-S14 and `audit-ecosystem` accept the report with `--driver-tck-record`. The VLD-S14 receipt includes the report and artifact digests.
 
 ## Governance & Licensing
 

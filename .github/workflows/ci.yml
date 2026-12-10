@@ -149,7 +149,7 @@ jobs:
           python3 -m vld verify-receipt --receipt /tmp/jsonschema-receipt.json --trusted-run-record /tmp/jsonschema-receipt.json.sha256
           python3 -m vld fuzz --require-kova --suite json_schema --seed 42 --budget 35 --use-node
 
-      - name: Run HTTP/1.1 RFC 9112 Smuggling Prevention & SSE P1 suite (VLD-S14)
+      - name: Run native HTTP wire corpus and fuzzer (VLD-S14)
         if: ${{ !cancelled() && steps.kova.outcome == 'success' }}
         run: |
           python3 -m vld run --require-kova --suite http_wire --use-node --receipt-out /tmp/httpwire-receipt.json --receipt-record-out /tmp/httpwire-receipt.json.sha256
@@ -244,6 +244,86 @@ jobs:
       - name: Evaluate VLD-C11 KovaSmith Distribution, EMI, Oracle Independence & 8-Suite Mutation Score
         if: ${{ !cancelled() && steps.kova.outcome == 'success' }}
         run: python3 -m vld evaluate-kovasmith --require-kova --seed 42 --sample-size 36 --use-node
+
+  http-driver-tck:
+    name: Gate all 27 pinned HTTP driver-TCK scenarios (VLD-S14)
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: kova-pl/driver-tck
+          ref: d13fc33845af9b2fdb5ffbae2cf6e862f2eadf32
+          path: driver-tck
+          persist-credentials: false
+      # The pinned driver-tck still imports drivers from the pre-split SDK.
+      - uses: actions/checkout@v4
+        with:
+          repository: jihuayu/keel
+          ref: 8e110c2dfdc300aa359359d81a523652601972bf
+          path: tck-keel-source
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.3"
+          cache-dependency-path: driver-tck/runners/go/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Build the upstream pinned driver SDK
+        working-directory: tck-keel-source
+        shell: bash
+        env:
+          CC: clang-23
+          CXX: clang++-23
+          CXXFLAGS: -include cstdint
+          CMAKE_BUILD_PARALLEL_LEVEL: "2"
+        run: |
+          log=$(mktemp)
+          exec 3>&2
+          trap 'tail -n 80 "$log" >&3' ERR
+          {
+            curl --fail --silent --show-error --location --retry 3 \
+              https://apt.llvm.org/llvm-snapshot.gpg.key \
+              | sudo tee /usr/share/keyrings/apt.llvm.org.asc > /dev/null
+            echo 'deb [signed-by=/usr/share/keyrings/apt.llvm.org.asc] https://apt.llvm.org/noble/ llvm-toolchain-noble-23 main' \
+              | sudo tee /etc/apt/sources.list.d/llvm-23.list > /dev/null
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends cmake ninja-build g++-12 \
+              clang-23 lld-23 llvm-23-dev liblld-23-dev libpolly-23-dev
+            cmake --preset linux-x64-release \
+              -DLLVM_DIR=/usr/lib/llvm-23/lib/cmake/llvm \
+              -DLLD_DIR=/usr/lib/llvm-23/lib/cmake/llvm
+            cmake --build --preset linux-x64-release --target keelc
+            cmake --install build/linux-x64-release --prefix "$RUNNER_TEMP/driver-sdk"
+          } >"$log" 2>&1
+      - name: Produce the report and trusted run record
+        run: |
+          log=$(mktemp)
+          python3 -m pip install PyYAML==6.0.3 >"$log" 2>&1 || { tail -n 80 "$log"; exit 1; }
+          python3 -m vld run-driver-tck --checkout driver-tck \
+            --toolchain "$RUNNER_TEMP/driver-sdk/bin/keelc" \
+            --run-dir "$RUNNER_TEMP/http-tck" --record-out "$RUNNER_TEMP/http-tck-run.json" \
+            >"$log" 2>&1 || { tail -n 80 "$log"; exit 1; }
+      - uses: kova-pl/setup-kova@main
+        with:
+          channel: nightly
+      - name: Verify pinned coverage and bind it into the VLD-S14 receipt
+        run: |
+          log=$(mktemp)
+          python3 -m vld run --suite http_wire --require-kova --require-driver-tck --use-node \
+            --driver-tck-report "$RUNNER_TEMP/http-tck/report.json" \
+            --driver-tck-record "$RUNNER_TEMP/http-tck-run.json" \
+            --receipt-out "$RUNNER_TEMP/http-tck-receipt.json" \
+            --receipt-record-out "$RUNNER_TEMP/http-tck-receipt.sha256" \
+            >"$log" 2>&1 || { tail -n 80 "$log"; exit 1; }
+          python3 -m vld verify-receipt --receipt "$RUNNER_TEMP/http-tck-receipt.json" \
+            --trusted-run-record "$RUNNER_TEMP/http-tck-receipt.sha256"
 
   kovasmith-nightly:
     name: Nightly KovaSmith fuzzing
