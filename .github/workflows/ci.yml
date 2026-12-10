@@ -8,11 +8,21 @@ on:
       - "exp/**"
   pull_request:
   workflow_dispatch:
+  schedule:
+    - cron: "27 3 * * *"
+
+permissions:
+  contents: read
 
 jobs:
   validation-v0-v1:
     name: Validation Foundation, V1 Core, Pilots, P0 & P1 Stdlib Suites
-    runs-on: ubuntu-latest
+    if: github.event_name != 'schedule'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-14]
+    runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -22,163 +32,237 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
       - name: Setup Kova (nightly)
+        id: kova
         uses: kova-pl/setup-kova@main
         with:
           channel: nightly
 
       - name: Run unit & integration tests
-        run: python3 -m unittest discover -s tests -v
+        if: ${{ !cancelled() && steps.kova.outcome == 'success' }}
+        run: |
+          log=$(mktemp)
+          python3 -m unittest discover -s tests -v >"$log" 2>&1 || { tail -n 80 "$log"; exit 1; }
 
       - name: Validate typed case schema fixtures (VLD-F02)
+        if: ${{ !cancelled() && steps.kova.outcome == 'success' }}
         run: python3 -m vld validate-fixtures
 
       - name: Probe installed Kova nightly toolchain (VLD-F03)
+        if: ${{ !cancelled() && steps.kova.outcome == 'success' }}
         run: python3 -m vld probe --channel nightly --require-kova
 
       - name: Run JSON differential pilot corpus & fuzzer (VLD-S02 / VLD-F10)
+        if: ${{ !cancelled() && steps.kova.outcome == 'success' }}
         run: |
-          python3 -m vld run --suite json_pilot --use-node --receipt-out /tmp/json-corpus-receipt.json
+          python3 -m vld run --require-kova --suite json_pilot --use-node --receipt-out /tmp/json-corpus-receipt.json
           python3 -m vld verify-receipt --receipt /tmp/json-corpus-receipt.json
-          python3 -m vld fuzz --suite json_pilot --seed 42 --budget 50 --use-node
+          python3 -m vld fuzz --require-kova --suite json_pilot --seed 42 --budget 50 --use-node
 
       - name: Run Collections state-machine differential pilot & fuzzer (VLD-S03)
+        if: ${{ !cancelled() && steps.kova.outcome == 'success' }}
         run: |
-          python3 -m vld run --suite collections_pilot --use-node --receipt-out /tmp/collections-receipt.json
+          python3 -m vld run --require-kova --suite collections_pilot --use-node --receipt-out /tmp/collections-receipt.json
           python3 -m vld verify-receipt --receipt /tmp/collections-receipt.json
-          python3 -m vld fuzz --suite collections_pilot --seed 42 --budget 50 --use-node
+          python3 -m vld fuzz --require-kova --suite collections_pilot --seed 42 --budget 50 --use-node
 
       - name: Run Compress bidirectional interop differential pilot & fuzzer (VLD-S04)
+        if: ${{ !cancelled() && steps.kova.outcome == 'success' }}
         run: |
-          python3 -m vld run --suite compress_pilot --use-node --receipt-out /tmp/compress-receipt.json
+          python3 -m vld run --require-kova --suite compress_pilot --use-node --receipt-out /tmp/compress-receipt.json
           python3 -m vld verify-receipt --receipt /tmp/compress-receipt.json
-          python3 -m vld fuzz --suite compress_pilot --seed 42 --budget 50 --use-node
+          python3 -m vld fuzz --require-kova --suite compress_pilot --seed 42 --budget 50 --use-node
 
       - name: Audit VLD-S01 stdlib & ecosystem target matrix against installed SDK
-        run: python3 -m vld audit-targets
+        if: ${{ !cancelled() && steps.kova.outcome == 'success' }}
+        run: python3 -m vld audit-targets --require-kova
 
       - name: Evaluate VLD-S17 three-pilot mutation score & frozen regressions
-        run: python3 -m vld evaluate-pilots --seed 42 --budget 20 --use-node
+        if: ${{ !cancelled() && steps.kova.outcome == 'success' }}
+        run: python3 -m vld evaluate-pilots --require-kova --seed 42 --budget 20 --use-node
 
       - name: Run Bytes / RFC 4648 / LEB128 / CRC & XXH3 P0 suite (VLD-S05)
+        if: ${{ !cancelled() && steps.kova.outcome == 'success' }}
         run: |
-          python3 -m vld run --suite bytes_encoding_hash --use-node --receipt-out /tmp/bytes-receipt.json
+          python3 -m vld run --require-kova --suite bytes_encoding_hash --use-node --receipt-out /tmp/bytes-receipt.json
           python3 -m vld verify-receipt --receipt /tmp/bytes-receipt.json
-          python3 -m vld fuzz --suite bytes_encoding_hash --seed 42 --budget 40 --use-node
+          python3 -m vld fuzz --require-kova --suite bytes_encoding_hash --seed 42 --budget 40 --use-node
 
       - name: Run Unicode UAX #15 / UAX #29 / RFC 3629 P0 suite (VLD-S06)
+        if: ${{ !cancelled() && steps.kova.outcome == 'success' }}
         run: |
-          python3 -m vld run --suite unicode_text --use-node --receipt-out /tmp/unicode-receipt.json
+          python3 -m vld run --require-kova --suite unicode_text --use-node --receipt-out /tmp/unicode-receipt.json
           python3 -m vld verify-receipt --receipt /tmp/unicode-receipt.json
-          python3 -m vld fuzz --suite unicode_text --seed 42 --budget 35 --use-node
+          python3 -m vld fuzz --require-kova --suite unicode_text --seed 42 --budget 35 --use-node
 
       - name: Run IEEE 754-2019 / Decimal / Checked Integer P0 suite (VLD-S07)
+        if: ${{ !cancelled() && steps.kova.outcome == 'success' }}
         run: |
-          python3 -m vld run --suite math_ieee754 --use-node --receipt-out /tmp/math-receipt.json
+          python3 -m vld run --require-kova --suite math_ieee754 --use-node --receipt-out /tmp/math-receipt.json
           python3 -m vld verify-receipt --receipt /tmp/math-receipt.json
-          python3 -m vld fuzz --suite math_ieee754 --seed 42 --budget 45 --use-node
+          python3 -m vld fuzz --require-kova --suite math_ieee754 --seed 42 --budget 45 --use-node
 
       - name: Run Cryptographic KAT & Project Wycheproof P0 suite (VLD-S08)
+        if: ${{ !cancelled() && steps.kova.outcome == 'success' }}
         run: |
-          python3 -m vld run --suite crypto_wycheproof --use-node --receipt-out /tmp/crypto-receipt.json
+          python3 -m vld run --require-kova --suite crypto_wycheproof --use-node --receipt-out /tmp/crypto-receipt.json
           python3 -m vld verify-receipt --receipt /tmp/crypto-receipt.json
-          python3 -m vld fuzz --suite crypto_wycheproof --seed 42 --budget 35 --use-node
+          python3 -m vld fuzz --require-kova --suite crypto_wycheproof --seed 42 --budget 35 --use-node
 
       - name: Run Regex Thompson NFA linear-time P1 suite (VLD-S09)
+        if: ${{ !cancelled() && steps.kova.outcome == 'success' }}
         run: |
-          python3 -m vld run --suite regex_linear --use-node --receipt-out /tmp/regex-receipt.json
+          python3 -m vld run --require-kova --suite regex_linear --use-node --receipt-out /tmp/regex-receipt.json
           python3 -m vld verify-receipt --receipt /tmp/regex-receipt.json
-          python3 -m vld fuzz --suite regex_linear --seed 42 --budget 35 --use-node
+          python3 -m vld fuzz --require-kova --suite regex_linear --seed 42 --budget 35 --use-node
 
       - name: Run URL RFC 3986 & OS Lexical Path P1 suite (VLD-S10)
+        if: ${{ !cancelled() && steps.kova.outcome == 'success' }}
         run: |
-          python3 -m vld run --suite url_path --use-node --receipt-out /tmp/urlpath-receipt.json
+          python3 -m vld run --require-kova --suite url_path --use-node --receipt-out /tmp/urlpath-receipt.json
           python3 -m vld verify-receipt --receipt /tmp/urlpath-receipt.json
-          python3 -m vld fuzz --suite url_path --seed 42 --budget 35 --use-node
+          python3 -m vld fuzz --require-kova --suite url_path --seed 42 --budget 35 --use-node
 
       - name: Run RFC 3339 Civil Time, Pinned TZif v2 & SemVer 2.0.0 P1 suite (VLD-S11)
+        if: ${{ !cancelled() && steps.kova.outcome == 'success' }}
         run: |
-          python3 -m vld run --suite time_semver --use-node --receipt-out /tmp/timesemver-receipt.json
+          python3 -m vld run --require-kova --suite time_semver --use-node --receipt-out /tmp/timesemver-receipt.json
           python3 -m vld verify-receipt --receipt /tmp/timesemver-receipt.json
-          python3 -m vld fuzz --suite time_semver --seed 42 --budget 35 --use-node
+          python3 -m vld fuzz --require-kova --suite time_semver --seed 42 --budget 35 --use-node
 
       - name: Run RFC 4180 CSV, TOML v1.0.0 & Safe YAML 1.2 P1 suite (VLD-S12)
+        if: ${{ !cancelled() && steps.kova.outcome == 'success' }}
         run: |
-          python3 -m vld run --suite csv_toml_yaml --use-node --receipt-out /tmp/csvtomlyaml-receipt.json
+          python3 -m vld run --require-kova --suite csv_toml_yaml --use-node --receipt-out /tmp/csvtomlyaml-receipt.json
           python3 -m vld verify-receipt --receipt /tmp/csvtomlyaml-receipt.json
-          python3 -m vld fuzz --suite csv_toml_yaml --seed 42 --budget 35 --use-node
+          python3 -m vld fuzz --require-kova --suite csv_toml_yaml --seed 42 --budget 35 --use-node
 
       - name: Run JSON Schema Draft 2020-12 Offline P1 suite (VLD-S13)
+        if: ${{ !cancelled() && steps.kova.outcome == 'success' }}
         run: |
-          python3 -m vld run --suite json_schema --use-node --receipt-out /tmp/jsonschema-receipt.json
+          python3 -m vld run --require-kova --suite json_schema --use-node --receipt-out /tmp/jsonschema-receipt.json
           python3 -m vld verify-receipt --receipt /tmp/jsonschema-receipt.json
-          python3 -m vld fuzz --suite json_schema --seed 42 --budget 35 --use-node
+          python3 -m vld fuzz --require-kova --suite json_schema --seed 42 --budget 35 --use-node
 
       - name: Run HTTP/1.1 RFC 9112 Smuggling Prevention & SSE P1 suite (VLD-S14)
+        if: ${{ !cancelled() && steps.kova.outcome == 'success' }}
         run: |
-          python3 -m vld run --suite http_wire --use-node --receipt-out /tmp/httpwire-receipt.json
+          python3 -m vld run --require-kova --suite http_wire --use-node --receipt-out /tmp/httpwire-receipt.json
           python3 -m vld verify-receipt --receipt /tmp/httpwire-receipt.json
-          python3 -m vld fuzz --suite http_wire --seed 42 --budget 35 --use-node
+          python3 -m vld fuzz --require-kova --suite http_wire --seed 42 --budget 35 --use-node
 
       - name: Run Cache LRU-TTL, IO Stream & Sandboxed OsFs State-Machine P1 suite (VLD-S15)
+        if: ${{ !cancelled() && steps.kova.outcome == 'success' }}
         run: |
-          python3 -m vld run --suite cache_io_fs --use-node --receipt-out /tmp/cacheiofs-receipt.json
+          python3 -m vld run --require-kova --suite cache_io_fs --use-node --receipt-out /tmp/cacheiofs-receipt.json
           python3 -m vld verify-receipt --receipt /tmp/cacheiofs-receipt.json
-          python3 -m vld fuzz --suite cache_io_fs --seed 42 --budget 35 --use-node
+          python3 -m vld fuzz --require-kova --suite cache_io_fs --seed 42 --budget 35 --use-node
 
       - name: Audit Ecosystem Suite Registration, Public-SDK Boundary & Driver-TCK Interop (VLD-S16)
+        if: ${{ !cancelled() && steps.kova.outcome == 'success' }}
         run: python3 -m vld audit-ecosystem
 
+      - name: Run public std.sql bindings and transactions
+        if: ${{ !cancelled() && steps.kova.outcome == 'success' }}
+        run: |
+          python3 -m vld run --require-kova --suite std_sql --target kova-std-sql --receipt-out /tmp/std-sql-receipt.json
+          python3 -m vld verify-receipt --receipt /tmp/std-sql-receipt.json
+          python3 -m vld fuzz --require-kova --suite std_sql --target kova-std-sql --seed 42 --budget 35
+
+      - name: Run public std.web runtime differential suite
+        if: ${{ !cancelled() && steps.kova.outcome == 'success' }}
+        run: |
+          python3 -m vld run --require-kova --suite std_web --target kova-std-web --receipt-out /tmp/std-web-receipt.json
+          python3 -m vld verify-receipt --receipt /tmp/std-web-receipt.json
+          python3 -m vld fuzz --require-kova --suite std_web --target kova-std-web --seed 42 --budget 35
+
       - name: Audit KovaSmith Program Model v1 & Support Matrix (VLD-C01)
+        if: ${{ !cancelled() && steps.kova.outcome == 'success' }}
         run: python3 -m vld audit-kovasmith
 
       - name: Run KovaSmith Deterministic Scalar Golden & Type-Directed Fuzzer (VLD-C02 / VLD-C03)
+        if: ${{ !cancelled() && steps.kova.outcome == 'success' }}
         run: |
-          python3 -m vld run --suite kovasmith_scalar --use-node --receipt-out /tmp/kovasmith-scalar-receipt.json
+          python3 -m vld run --require-kova --suite kovasmith_scalar --use-node --receipt-out /tmp/kovasmith-scalar-receipt.json
           python3 -m vld verify-receipt --receipt /tmp/kovasmith-scalar-receipt.json
-          python3 -m vld fuzz --suite kovasmith_scalar --seed 42 --budget 10 --use-node
+          python3 -m vld fuzz --require-kova --suite kovasmith_scalar --seed 42 --budget 10 --use-node
 
       - name: Run KovaSmith Single-Rule Negative Diagnostic Conformance & Fuzzer (VLD-C04)
+        if: ${{ !cancelled() && steps.kova.outcome == 'success' }}
         run: |
-          python3 -m vld run --suite kovasmith_negative --receipt-out /tmp/kovasmith-neg-receipt.json
+          python3 -m vld run --require-kova --suite kovasmith_negative --receipt-out /tmp/kovasmith-neg-receipt.json
           python3 -m vld verify-receipt --receipt /tmp/kovasmith-neg-receipt.json
-          python3 -m vld fuzz --suite kovasmith_negative --seed 42 --budget 12
+          python3 -m vld fuzz --require-kova --suite kovasmith_negative --seed 42 --budget 12
 
       - name: Run KovaSmith Generics, Trait Dispatch, Match & Aggregate Layout Suite (VLD-C05)
+        if: ${{ !cancelled() && steps.kova.outcome == 'success' }}
         run: |
-          python3 -m vld run --suite kovasmith_poly_agg --receipt-out /tmp/kovasmith-poly-receipt.json
+          python3 -m vld run --require-kova --suite kovasmith_poly_agg --receipt-out /tmp/kovasmith-poly-receipt.json
           python3 -m vld verify-receipt --receipt /tmp/kovasmith-poly-receipt.json
-          python3 -m vld fuzz --suite kovasmith_poly_agg --seed 42 --budget 6
+          python3 -m vld fuzz --require-kova --suite kovasmith_poly_agg --seed 42 --budget 6
 
       - name: Run KovaSmith Ownership, Effect, Defer LIFO & Lifecycle Suite (VLD-C06)
+        if: ${{ !cancelled() && steps.kova.outcome == 'success' }}
         run: |
-          python3 -m vld run --suite kovasmith_lifecycle --receipt-out /tmp/kovasmith-life-receipt.json
+          python3 -m vld run --require-kova --suite kovasmith_lifecycle --receipt-out /tmp/kovasmith-life-receipt.json
           python3 -m vld verify-receipt --receipt /tmp/kovasmith-life-receipt.json
-          python3 -m vld fuzz --suite kovasmith_lifecycle --seed 42 --budget 5
+          python3 -m vld fuzz --require-kova --suite kovasmith_lifecycle --seed 42 --budget 5
 
       - name: Run KovaSmith 5-Backend Native/LLVM/Wasm Differential Matrix (VLD-C07)
+        if: ${{ !cancelled() && steps.kova.outcome == 'success' }}
         run: |
-          python3 -m vld run --suite kovasmith_backends --use-node --receipt-out /tmp/kovasmith-backends-receipt.json
+          python3 -m vld run --require-kova --suite kovasmith_backends --use-node --receipt-out /tmp/kovasmith-backends-receipt.json
           python3 -m vld verify-receipt --receipt /tmp/kovasmith-backends-receipt.json
-          python3 -m vld fuzz --suite kovasmith_backends --seed 42 --budget 2 --use-node
+          python3 -m vld fuzz --require-kova --suite kovasmith_backends --seed 42 --budget 2 --use-node
 
       - name: Run KovaSmith Metamorphic, EMI & Multi-File Package Split Suite (VLD-C08)
+        if: ${{ !cancelled() && steps.kova.outcome == 'success' }}
         run: |
-          python3 -m vld run --suite kovasmith_emi --receipt-out /tmp/kovasmith-emi-receipt.json
+          python3 -m vld run --require-kova --suite kovasmith_emi --receipt-out /tmp/kovasmith-emi-receipt.json
           python3 -m vld verify-receipt --receipt /tmp/kovasmith-emi-receipt.json
-          python3 -m vld fuzz --suite kovasmith_emi --seed 42 --budget 2
+          python3 -m vld fuzz --require-kova --suite kovasmith_emi --seed 42 --budget 2
 
       - name: Run KovaSmith Build Graph, Incremental CAS & Bootstrap Differential Suite (VLD-C09)
+        if: ${{ !cancelled() && steps.kova.outcome == 'success' }}
         run: |
-          python3 -m vld run --suite kovasmith_build_cas --receipt-out /tmp/kovasmith-cas-receipt.json
+          python3 -m vld run --require-kova --suite kovasmith_build_cas --receipt-out /tmp/kovasmith-cas-receipt.json
           python3 -m vld verify-receipt --receipt /tmp/kovasmith-cas-receipt.json
-          python3 -m vld fuzz --suite kovasmith_build_cas --seed 42 --budget 1
+          python3 -m vld fuzz --require-kova --suite kovasmith_build_cas --seed 42 --budget 1
 
       - name: Run KovaSmith Historical Migration & Public Toolchain Interface Suite (VLD-C10)
+        if: ${{ !cancelled() && steps.kova.outcome == 'success' }}
         run: |
-          python3 -m vld run --suite kovasmith_toolchain_compat --receipt-out /tmp/kovasmith-compat-receipt.json
+          python3 -m vld run --require-kova --suite kovasmith_toolchain_compat --receipt-out /tmp/kovasmith-compat-receipt.json
           python3 -m vld verify-receipt --receipt /tmp/kovasmith-compat-receipt.json
-          python3 -m vld fuzz --suite kovasmith_toolchain_compat --seed 42 --budget 1
+          python3 -m vld fuzz --require-kova --suite kovasmith_toolchain_compat --seed 42 --budget 1
 
       - name: Evaluate VLD-C11 KovaSmith Distribution, EMI, Oracle Independence & 8-Suite Mutation Score
-        run: python3 -m vld evaluate-kovasmith --seed 42 --sample-size 36 --use-node
+        if: ${{ !cancelled() && steps.kova.outcome == 'success' }}
+        run: python3 -m vld evaluate-kovasmith --require-kova --seed 42 --sample-size 36 --use-node
+
+  kovasmith-nightly:
+    name: Nightly KovaSmith fuzzing
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - uses: kova-pl/setup-kova@main
+        with:
+          channel: nightly
+      - name: Fuzz 500 generated programs
+        run: |
+          log=$(mktemp)
+          python3 -m vld fuzz --require-kova --suite kovasmith_scalar --target kova-compiler-scalar-o0 --seed "${{ github.run_id }}" --budget 500 --use-node --receipt-out /tmp/kovasmith-nightly-receipt.json >"$log" 2>&1 || { tail -n 80 "$log"; exit 1; }
+          python3 -m vld verify-receipt --receipt /tmp/kovasmith-nightly-receipt.json

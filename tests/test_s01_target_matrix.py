@@ -10,6 +10,7 @@ from pathlib import Path
 
 from vld.oracle import resolve_kova_binary
 from vld.target_matrix import load_and_audit_target_matrix
+from vld.toolchain_probe import find_kova_sdk_root
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -18,7 +19,7 @@ def _find_optional_kova_sdk_root() -> Path | None:
     env_bin = os.environ.get("KOVA_BIN")
     kova_bin = Path(env_bin) if (env_bin and Path(env_bin).is_file()) else resolve_kova_binary()
     if kova_bin is not None:
-        return kova_bin.resolve().parent.parent
+        return find_kova_sdk_root(kova_bin)
     nightly_glob = sorted(Path("/tmp/kova-nightly").glob("kova-*"))
     return nightly_glob[-1] if nightly_glob else None
 

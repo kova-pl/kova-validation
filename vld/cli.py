@@ -104,6 +104,7 @@ from vld.suites.ecosystem_tck import (
 )
 from vld.toolchain_probe import (
     build_isolated_execution_env,
+    find_kova_sdk_root,
     load_toolchain_lock,
     resolve_build_descriptor,
 )
@@ -195,41 +196,43 @@ def cmd_validate_fixtures(args: argparse.Namespace) -> int:
 
 def cmd_run_or_fuzz(args: argparse.Namespace, *, mode: str) -> int:
     suite_runners = {
-        "json_pilot": run_json_pilot,
-        "std_sql": SQL_SUITE.run,
-        "std_web": WEB_SUITE.run,
-        "collections_pilot": run_collections_pilot,
-        "compress_pilot": run_compress_pilot,
-        "bytes_encoding_hash": run_bytes_suite,
-        "unicode_text": run_unicode_suite,
-        "math_ieee754": run_math_suite,
-        "crypto_wycheproof": run_crypto_suite,
-        "regex_linear": run_regex_suite,
-        "url_path": run_url_path_suite,
-        "time_semver": run_time_semver_suite,
-        "csv_toml_yaml": run_csv_toml_yaml_suite,
-        "json_schema": run_json_schema_suite,
-        "http_wire": run_http_wire_suite,
-        "cache_io_fs": run_cache_io_fs_suite,
-        "kovasmith_scalar": run_kovasmith_scalar_suite,
-        "kovasmith_negative": run_kovasmith_negative_suite,
-        "kovasmith_poly_agg": run_kovasmith_poly_agg_suite,
-        "kovasmith_lifecycle": run_kovasmith_lifecycle_suite,
-        "kovasmith_backends": run_kovasmith_backends_suite,
-        "kovasmith_emi": run_kovasmith_emi_suite,
-        "kovasmith_build_cas": run_kovasmith_build_cas_suite,
-        "kovasmith_toolchain_compat": run_kovasmith_toolchain_compat_suite,
+        "json_pilot": (run_json_pilot, "kova-std-json"),
+        "std_sql": (SQL_SUITE.run, SQL_SUITE.target_id),
+        "std_web": (WEB_SUITE.run, WEB_SUITE.target_id),
+        "collections_pilot": (run_collections_pilot, "kova-std-collections"),
+        "compress_pilot": (run_compress_pilot, "kova-std-compress"),
+        "bytes_encoding_hash": (run_bytes_suite, "kova-std-bytes"),
+        "unicode_text": (run_unicode_suite, "kova-std-unicode"),
+        "math_ieee754": (run_math_suite, "kova-std-math"),
+        "crypto_wycheproof": (run_crypto_suite, "kova-std-crypto"),
+        "regex_linear": (run_regex_suite, "kova-std-regex"),
+        "url_path": (run_url_path_suite, "kova-std-url-path"),
+        "time_semver": (run_time_semver_suite, "kova-std-time-semver"),
+        "csv_toml_yaml": (run_csv_toml_yaml_suite, "kova-std-csv-toml-yaml"),
+        "json_schema": (run_json_schema_suite, "kova-std-json-schema"),
+        "http_wire": (run_http_wire_suite, "kova-std-http"),
+        "cache_io_fs": (run_cache_io_fs_suite, "kova-std-cache-io-fs"),
+        "kovasmith_scalar": (run_kovasmith_scalar_suite, "kova-compiler-scalar-o0"),
+        "kovasmith_negative": (run_kovasmith_negative_suite, "kova-check-json-diagnostics"),
+        "kovasmith_poly_agg": (run_kovasmith_poly_agg_suite, "kova-compiler-poly-agg"),
+        "kovasmith_lifecycle": (run_kovasmith_lifecycle_suite, "kova-compiler-lifecycle"),
+        "kovasmith_backends": (run_kovasmith_backends_suite, "kova-5backend-matrix"),
+        "kovasmith_emi": (run_kovasmith_emi_suite, "kova-compiler-emi-o2"),
+        "kovasmith_build_cas": (run_kovasmith_build_cas_suite, "kova-incremental-cas-builder"),
+        "kovasmith_toolchain_compat": (run_kovasmith_toolchain_compat_suite, "kova-public-cli-surface"),
     }
-    runner = suite_runners.get(args.suite)
-    if runner is None:
+    suite = suite_runners.get(args.suite)
+    if suite is None:
         print(json.dumps({"status": "error", "error": f"unsupported suite: {args.suite}"}, indent=2))
         return 2
 
+    runner, kova_target = suite
     require_kova = args.require_kova or args.target.startswith("kova-")
     driver_tck = None
     try:
-        if require_kova and args.target != "auto" and not args.target.startswith("kova-"):
-            raise ValueError("--require-kova requires a Kova target")
+        if require_kova and args.target not in ("auto", kova_target):
+            raise ValueError(f"{args.suite} requires Kova target {kova_target}")
+        requested_target = kova_target if require_kova else args.target
         kova_bin = Path(args.toolchain) if args.toolchain else None
         desc, _ = resolve_build_descriptor(
             channel=args.channel,
@@ -245,7 +248,7 @@ def cmd_run_or_fuzz(args: argparse.Namespace, *, mode: str) -> int:
         report = runner(
             REPO_ROOT,
             mode=mode,
-            target=args.target,
+            target=requested_target,
             kova_binary=resolved_kova,
             seed=args.seed,
             budget=args.budget,
@@ -261,9 +264,7 @@ def cmd_run_or_fuzz(args: argparse.Namespace, *, mode: str) -> int:
         return 1
 
     used_kova = report.target_oracle.startswith("kova-") and desc.digest is not None
-    if require_kova and (
-        not used_kova or (args.target != "auto" and args.target != report.target_oracle)
-    ):
+    if require_kova and (not used_kova or requested_target != report.target_oracle):
         print(json.dumps({"status": "error", "error": "requested Kova target did not run"}, indent=2))
         return 1
     if args.bundle_dir and report.failure_bundles:
@@ -294,12 +295,15 @@ def cmd_run_or_fuzz(args: argparse.Namespace, *, mode: str) -> int:
         write_execution_receipt(receipt, Path(args.receipt_out))
 
     result = report.to_dict()
+    if require_kova and report.executed_cases == 0:
+        result["exit_code"] = result["exit_code"] or 1
+        result["error"] = "Kova target produced no completed case outcomes"
     if driver_tck is not None:
         result["driver_tck"] = driver_tck
         if result["exit_code"] == 0 and driver_tck["status"] != "complete":
             result["exit_code"] = 1
     print(json.dumps(result, indent=2, ensure_ascii=False))
-    return result["exit_code"] or (1 if require_kova and report.executed_cases == 0 else 0)
+    return result["exit_code"]
 
 
 def _receipt_target_package(report: PilotRunReport, *, used_kova: bool) -> str:
@@ -810,9 +814,17 @@ def cmd_replay(args: argparse.Namespace) -> int:
 
 def cmd_audit_targets(args: argparse.Namespace) -> int:
     kova_bin = Path(args.toolchain) if args.toolchain else None
-    desc, _ = resolve_build_descriptor(channel="nightly", kova_binary=kova_bin, repo_root=REPO_ROOT, require_binary=False)
-    sdk_root = Path(desc.binary_path).resolve().parent.parent if desc.binary_path else None
-    summary = load_and_audit_target_matrix(Path(args.manifest), kova_sdk_root=sdk_root)
+    try:
+        desc, _ = resolve_build_descriptor(
+            channel="nightly", kova_binary=kova_bin, repo_root=REPO_ROOT, require_binary=args.require_kova
+        )
+        sdk_root = find_kova_sdk_root(Path(desc.binary_path)) if desc.binary_path else None
+        if args.require_kova and sdk_root is None:
+            raise FileNotFoundError("Kova SDK std directory not found")
+        summary = load_and_audit_target_matrix(Path(args.manifest), kova_sdk_root=sdk_root)
+    except (OSError, ValueError, RuntimeError) as exc:
+        print(json.dumps({"status": "error", "error": str(exc)}, indent=2))
+        return 1
     print(json.dumps(summary, indent=2, ensure_ascii=False))
     return 0
 
@@ -845,7 +857,7 @@ def cmd_audit_kovasmith(args: argparse.Namespace) -> int:
 def cmd_evaluate_kovasmith(args: argparse.Namespace) -> int:
     kova_bin = Path(args.toolchain) if args.toolchain else None
     desc, _ = resolve_build_descriptor(
-        channel="nightly", kova_binary=kova_bin, repo_root=REPO_ROOT, require_binary=False
+        channel="nightly", kova_binary=kova_bin, repo_root=REPO_ROOT, require_binary=args.require_kova
     )
     resolved_kova = Path(desc.binary_path) if desc.binary_path else kova_bin
     report = evaluate_kovasmith_v1(
@@ -861,7 +873,9 @@ def cmd_evaluate_kovasmith(args: argparse.Namespace) -> int:
 
 def cmd_evaluate_pilots(args: argparse.Namespace) -> int:
     kova_bin = Path(args.toolchain) if args.toolchain else None
-    desc, _ = resolve_build_descriptor(channel="nightly", kova_binary=kova_bin, repo_root=REPO_ROOT, require_binary=False)
+    desc, _ = resolve_build_descriptor(
+        channel="nightly", kova_binary=kova_bin, repo_root=REPO_ROOT, require_binary=args.require_kova
+    )
     resolved_kova = Path(desc.binary_path) if desc.binary_path else kova_bin
     report = evaluate_three_pilots(
         REPO_ROOT,
@@ -935,6 +949,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_aud = sub.add_parser("audit-targets", help="Audit VLD-S01 stdlib, x/* and external ecosystem target matrix")
     p_aud.add_argument("--manifest", default=str(REPO_ROOT / "manifests" / "stdlib_target_matrix.v1.json"))
     p_aud.add_argument("--toolchain", default=None)
+    p_aud.add_argument("--require-kova", action="store_true")
     p_aud.set_defaults(func=cmd_audit_targets)
 
     p_eco = sub.add_parser(
@@ -956,6 +971,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_ev.add_argument("--seed", type=int, default=42)
     p_ev.add_argument("--budget", type=int, default=20)
     p_ev.add_argument("--toolchain", default=None)
+    p_ev.add_argument("--require-kova", action="store_true")
     p_ev.add_argument("--use-node", action="store_true")
     p_ev.set_defaults(func=cmd_evaluate_pilots)
 
@@ -966,6 +982,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_ksev.add_argument("--seed", type=int, default=42)
     p_ksev.add_argument("--sample-size", type=int, default=36)
     p_ksev.add_argument("--toolchain", default=None)
+    p_ksev.add_argument("--require-kova", action="store_true")
     p_ksev.add_argument("--use-node", action="store_true")
     p_ksev.set_defaults(func=cmd_evaluate_kovasmith)
 
