@@ -125,6 +125,34 @@ from vld.suites.kovasmith_toolchain_compat import (
 from vld.suites.kovasmith_lifecycle import replay_kovasmith_lifecycle_failure_bundle, run_kovasmith_lifecycle_suite
 from vld.suites.kovasmith_poly_agg import replay_kovasmith_poly_agg_failure_bundle, run_kovasmith_poly_agg_suite
 from vld.suites.kovasmith_scalar import replay_kovasmith_scalar_failure_bundle, run_kovasmith_scalar_suite
+from vld.suites.kovasmith_v046_effects import (
+    replay_kovasmith_v046_effects_failure_bundle,
+    run_kovasmith_v046_effects_suite,
+)
+from vld.suites.kovasmith_v046_coro import (
+    replay_kovasmith_v046_coro_failure_bundle,
+    run_kovasmith_v046_coro_suite,
+)
+from vld.suites.kovasmith_v046_build_cas import (
+    replay_kovasmith_v046_build_cas_failure_bundle,
+    run_kovasmith_v046_build_cas_suite,
+)
+from vld.suites.kovasmith_v046_math import (
+    replay_kovasmith_v046_math_failure_bundle,
+    run_kovasmith_v046_math_suite,
+)
+from vld.suites.kovasmith_v046_bmeta import (
+    replay_kovasmith_v046_bmeta_failure_bundle,
+    run_kovasmith_v046_bmeta_suite,
+)
+from vld.suites.kovasmith_v046_compat import (
+    replay_kovasmith_v046_compat_failure_bundle,
+    run_kovasmith_v046_compat_suite,
+)
+from vld.suites.kovasmith_v046_task_err import (
+    replay_kovasmith_v046_task_err_failure_bundle,
+    run_kovasmith_v046_task_err_suite,
+)
 from vld.target_matrix import load_and_audit_target_matrix
 from vld.typed_case import TypedCase
 from vld.worker import IsolatedWorkerClient
@@ -219,6 +247,13 @@ def cmd_run_or_fuzz(args: argparse.Namespace, *, mode: str) -> int:
         "kovasmith_emi": run_kovasmith_emi_suite,
         "kovasmith_build_cas": run_kovasmith_build_cas_suite,
         "kovasmith_toolchain_compat": run_kovasmith_toolchain_compat_suite,
+        "kovasmith_v046_effects": run_kovasmith_v046_effects_suite,
+        "kovasmith_v046_coro": run_kovasmith_v046_coro_suite,
+        "kovasmith_v046_build_cas": run_kovasmith_v046_build_cas_suite,
+        "kovasmith_v046_math": run_kovasmith_v046_math_suite,
+        "kovasmith_v046_bmeta": run_kovasmith_v046_bmeta_suite,
+        "kovasmith_v046_compat": run_kovasmith_v046_compat_suite,
+        "kovasmith_v046_task_err": run_kovasmith_v046_task_err_suite,
     }
     runner = suite_runners.get(args.suite)
     if runner is None:
@@ -758,6 +793,13 @@ def cmd_replay(args: argparse.Namespace) -> int:
         "kovasmith_emi": replay_kovasmith_emi_failure_bundle,
         "kovasmith_build_cas": replay_kovasmith_build_cas_failure_bundle,
         "kovasmith_toolchain_compat": replay_kovasmith_toolchain_compat_failure_bundle,
+        "kovasmith_v046_effects": replay_kovasmith_v046_effects_failure_bundle,
+        "kovasmith_v046_coro": replay_kovasmith_v046_coro_failure_bundle,
+        "kovasmith_v046_build_cas": replay_kovasmith_v046_build_cas_failure_bundle,
+        "kovasmith_v046_math": replay_kovasmith_v046_math_failure_bundle,
+        "kovasmith_v046_bmeta": replay_kovasmith_v046_bmeta_failure_bundle,
+        "kovasmith_v046_compat": replay_kovasmith_v046_compat_failure_bundle,
+        "kovasmith_v046_task_err": replay_kovasmith_v046_task_err_failure_bundle,
     }
     replay_fn = replayers.get(bundle.suite)
     if replay_fn is None:
