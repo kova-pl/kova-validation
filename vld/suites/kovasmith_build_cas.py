@@ -105,7 +105,7 @@ def run_kovasmith_build_cas_suite(
     mismatched = 0
     inconclusive = 0
     failure_bundles: list[FailureBundle] = []
-    case_verdicts: list[tuple[str, str, str | None]] = []
+    case_verdicts: list[tuple[str, str, str | None, bool]] = []
 
     for idx, spec in enumerate(specs):
         if resolved_kova is not None:
@@ -130,15 +130,13 @@ def run_kovasmith_build_cas_suite(
             verdict_kind = "inconclusive"
             reason = "kova_compiler_unavailable"
 
+        case_verdicts.append((spec.case_id, verdict_kind, reason, resolved_kova is not None))
         if verdict_kind == "match":
             matched += 1
-            case_verdicts.append((spec.case_id, "match", reason))
         elif verdict_kind == "inconclusive":
             inconclusive += 1
-            case_verdicts.append((spec.case_id, "inconclusive", reason))
         else:
             mismatched += 1
-            case_verdicts.append((spec.case_id, "mismatch", reason))
             raw_bytes = json.dumps(spec.to_dict(), sort_keys=True).encode("utf-8")
             sig = compute_failure_signature("kovasmith_build_cas", "mismatch", "build_cas_divergence", reason)
             failure_bundles.append(

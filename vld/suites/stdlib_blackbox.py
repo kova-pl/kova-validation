@@ -68,7 +68,7 @@ class BlackBoxSuite:
             for case_id, raw, case_seed, decisions in cases:
                 verdict = self._compare(observe_target, json.loads(raw))
                 reason = verdict.reason or ""
-                verdicts.append((case_id, verdict.verdict, verdict.reason))
+                verdicts.append((case_id, verdict.verdict, verdict.reason, verdict.executed_on_target))
                 counts[verdict.verdict] += 1
                 if verdict.verdict == "match":
                     continue

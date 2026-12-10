@@ -542,7 +542,7 @@ def run_unicode_suite(
     disputed = 0
     inconclusive = 0
     bundles: list[FailureBundle] = []
-    case_verdicts: list[tuple[str, str, str | None]] = []
+    case_verdicts: list[tuple[str, str, str | None, bool]] = []
 
     def _classify(b: bytes) -> str | None:
         v = evaluate_single_unicode_case(b, target_client=target_client, target_oracle_id=target_id)
@@ -561,7 +561,7 @@ def run_unicode_suite(
                 node_client=node_client,
                 node_ucd_version=node_ucd,
             )
-            case_verdicts.append((case_id, verdict.verdict, verdict.reason))
+            case_verdicts.append((case_id, verdict.verdict, verdict.reason, verdict.executed_on_target))
             if verdict.verdict == "match":
                 matched += 1
             elif verdict.verdict == "mismatch":

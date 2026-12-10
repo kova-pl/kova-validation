@@ -127,11 +127,11 @@ def run_kovasmith_poly_agg_suite(
     mismatched = 0
     inconclusive = 0
     bundles: list[FailureBundle] = []
-    case_verdicts: list[tuple[str, str, str | None]] = []
+    case_verdicts: list[tuple[str, str, str | None, bool]] = []
 
     for cid, prog, cseed, dlog in cases:
         verdict = _eval_single(prog, resolved_kova=resolved_kova, simulate=simulate, fault_mode=fault_mode)
-        case_verdicts.append((cid, verdict.verdict, verdict.reason))
+        case_verdicts.append((cid, verdict.verdict, verdict.reason, verdict.executed_on_target))
         if verdict.verdict == "match":
             matched += 1
         elif verdict.verdict == "inconclusive":

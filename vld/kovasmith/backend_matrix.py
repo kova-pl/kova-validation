@@ -68,12 +68,18 @@ class BackendMatrixCellResult:
     reason: str | None = None
     oracles_used: tuple[str, ...] = ()
 
+    @property
+    def executed_on_target(self) -> bool:
+        return any(obs["outcome"] in ("Pass", "CompileReject", "RuntimeTrap")
+                   for obs in self.backend_observations.values())
+
     def to_dict(self) -> dict[str, Any]:
         return {
             "program_id": self.program_id,
             "verdict": self.verdict,
             "reference_observation": self.reference_observation,
             "backend_observations": self.backend_observations,
+            "executed_on_target": self.executed_on_target,
             "diverging_backends": list(self.diverging_backends),
             "platform_isolated_targets": list(self.platform_isolated_targets),
             "reason": self.reason,

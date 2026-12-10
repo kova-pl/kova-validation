@@ -26,6 +26,7 @@ class TestF10ExecutionReceipt(unittest.TestCase):
             case_id="c-001",
             observed_outcome="Pass",
             verdict_matched=True,
+            executed_on_target=True,
             toolchain_lock_sha256="a" * 64,
             cache_namespace=".keel-cache/vld-json-pilot",
         )
@@ -40,6 +41,7 @@ class TestF10ExecutionReceipt(unittest.TestCase):
                 case_id="c-001",
                 observed_outcome="Pass",
                 verdict_matched=True,
+                executed_on_target=True,
                 toolchain_lock_sha256="a" * 64,
                 cache_namespace=".keel-cache/main",
             )
@@ -64,10 +66,10 @@ class TestF10ExecutionReceipt(unittest.TestCase):
             validation_sha="d" * 40,
             cache_namespace=".keel-cache/vld-test",
             case_verdicts=[
-                ("case-1", "match", None),
-                ("case-2", "mismatch", "typed_structural_mismatch"),
-                ("case-3", "unsupported", "platform_isolated"),
-                ("case-4", "infra_error", "worker_startup_failure"),
+                ("case-1", "match", None, True),
+                ("case-2", "mismatch", "typed_structural_mismatch", True),
+                ("case-3", "unsupported", "platform_isolated", False),
+                ("case-4", "infra_error", "worker_startup_failure", False),
             ],
             failure_signatures=("deadbeef12345678",),
         )

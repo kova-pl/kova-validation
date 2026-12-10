@@ -16,7 +16,7 @@ from unittest.mock import patch
 
 from vld.cli import main
 from vld.kovasmith.backend_matrix import evaluate_program_across_backend_matrix
-from vld.kovasmith.evaluator import evaluate_program
+from vld.kovasmith.evaluator import EvalResult, evaluate_program
 from vld.kovasmith.model import KSProgram
 from vld.oracle import resolve_kova_binary
 from vld.receipt import verify_execution_receipt_dict
@@ -59,6 +59,23 @@ class TestC07KovaSmithBackendMatrix(unittest.TestCase):
         self.assertEqual((report.matched, report.mismatched, report.inconclusive), (0, 0, 5))
         self.assertEqual(report.exit_code(), 2)
         self.assertEqual(report.oracles_used, ("kovasmith-python-scalar-ref",))
+
+    def test_reference_dispute_does_not_count_as_target_execution(self) -> None:
+        with (
+            patch(f"{_MATRIX}.shutil.which", return_value="/mock/node"),
+            patch(f"{_MATRIX}.evaluate_program_with_node_ref") as node,
+            patch(f"{_MATRIX}.compile_and_run_kova_program") as native,
+            patch(f"{_MATRIX}.compile_and_run_wasm_program") as wasm,
+        ):
+            node.return_value = EvalResult(outcome="Pass", return_type="i32", value_str="wrong")
+            report = run_kovasmith_backends_suite(
+                REPO_ROOT, kova_binary=Path(sys.executable), use_node_oracle=True
+            )
+        self.assertEqual(report.disputed, 5)
+        self.assertEqual(report.executed_cases, 0)
+        self.assertTrue(all(not case["executed_on_target"] for case in report.to_dict()["case_verdicts"]))
+        native.assert_not_called()
+        wasm.assert_not_called()
 
     def test_node_unavailability_is_reported_in_cli_and_receipt(self) -> None:
         with (
@@ -112,6 +129,7 @@ class TestC07KovaSmithBackendMatrix(unittest.TestCase):
 
             report = run_kovasmith_backends_suite(REPO_ROOT, mode="fuzz", budget=2, kova_binary=kova)
             self.assertEqual((report.inconclusive, report.mismatched), (2, 0))
+            self.assertEqual(report.executed_cases, 2)
             self.assertEqual(native.call_count, 12)
             self.assertEqual(report.exit_code(), 2)
             self.assertIn("kova-wasm32-v8", report.oracles_used)

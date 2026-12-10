@@ -8,6 +8,7 @@
     "case_id",
     "observed_outcome",
     "verdict_matched",
+    "executed_on_target",
     "toolchain_lock_sha256",
     "cache_namespace"
   ],
@@ -39,6 +40,9 @@
       "type": "string"
     },
     "verdict_matched": {
+      "type": "boolean"
+    },
+    "executed_on_target": {
       "type": "boolean"
     },
     "rejection_reason": {

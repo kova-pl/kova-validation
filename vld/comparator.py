@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 import struct
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 COMPARATOR_MODE_ALIASES: dict[str, str] = {
@@ -34,6 +34,10 @@ class Observation:
     numeric_lexemes: tuple[str, ...] = ()
     detail: str | None = None
 
+    @property
+    def executed_on_target(self) -> bool:
+        return self.outcome in ("ok", "reject", "trap", "crash", "resource_limit")
+
 
 @dataclass(frozen=True)
 class ComparisonVerdict:
@@ -41,6 +45,7 @@ class ComparisonVerdict:
     outcome: str  # ok | oracle_disagreement | reject | unsupported | infra_error
     comparator_mode: str
     reason: str | None = None
+    executed_on_target: bool = False
 
 
 def _float_to_ordered_u64(val: float) -> int:
@@ -64,6 +69,20 @@ def compare_pair(
     allowed_outcomes: tuple[str, ...] = (),
 ) -> ComparisonVerdict:
     """Compare two oracle observations without silently dropping duplicate keys, error categories, or numeric precision."""
+    verdict = _compare_pair(left, right, mode=mode, allowed_differences=allowed_differences,
+                            max_ulp=max_ulp, allowed_outcomes=allowed_outcomes)
+    return replace(verdict, executed_on_target=left.executed_on_target)
+
+
+def _compare_pair(
+    left: Observation,
+    right: Observation,
+    *,
+    mode: str,
+    allowed_differences: tuple[str, ...],
+    max_ulp: int,
+    allowed_outcomes: tuple[str, ...],
+) -> ComparisonVerdict:
     canonical_mode = COMPARATOR_MODE_ALIASES.get(mode)
     if canonical_mode is None:
         raise ValueError(f"unsupported comparator mode: {mode!r}")
@@ -224,12 +243,13 @@ def arbitrate_oracles(
 ) -> ComparisonVerdict:
     """Arbitrate target observation against >= 1 reference oracles; flag oracle conflicts as disputed."""
     if not reference_observations:
-        return ComparisonVerdict("infra_error", "infra_error", mode, reason="no_reference_oracles")
+        return ComparisonVerdict("infra_error", "infra_error", mode, reason="no_reference_oracles",
+                                 executed_on_target=target_obs.executed_on_target)
 
     if len(reference_observations) >= 2:
         base_ref = reference_observations[0]
         for other_ref in reference_observations[1:]:
-            ref_cmp = compare_pair(
+            ref_cmp = _compare_pair(
                 base_ref,
                 other_ref,
                 mode=mode,
@@ -243,6 +263,7 @@ def arbitrate_oracles(
                     outcome="oracle_disagreement",
                     comparator_mode=mode,
                     reason=f"oracle_conflict:{base_ref.oracle_id}_vs_{other_ref.oracle_id}:{ref_cmp.reason}",
+                    executed_on_target=target_obs.executed_on_target,
                 )
 
     return compare_pair(

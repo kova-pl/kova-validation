@@ -21,15 +21,6 @@ VALID_OBSERVED_OUTCOMES = frozenset(
         "TamperDetected",
     }
 )
-EXECUTED_OUTCOMES = frozenset({"Pass", "CompileReject", "RuntimeTrap"})
-
-
-def _outcome_was_executed(outcome: str, reason: str | None) -> bool:
-    return outcome in EXECUTED_OUTCOMES or (
-        outcome == "Inconclusive" and (reason or "").startswith("disputed:")
-    )
-
-
 def _canonical_json_bytes(obj: Any) -> bytes:
     return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
 
@@ -47,11 +38,14 @@ class OutcomeReceipt:
     verdict_matched: bool
     toolchain_lock_sha256: str
     cache_namespace: str
+    executed_on_target: bool
     observed_diag_code: str | None = None
     observed_diag_tier: str = "D3"
     rejection_reason: str | None = None
 
     def __post_init__(self) -> None:
+        if not isinstance(self.executed_on_target, bool):
+            raise ValueError("executed_on_target must be a boolean")
         if self.observed_outcome not in VALID_OBSERVED_OUTCOMES:
             raise ValueError(f"invalid observed_outcome: {self.observed_outcome!r}")
         if len(self.toolchain_lock_sha256) != 64 or not all(
@@ -69,6 +63,7 @@ class OutcomeReceipt:
             "observed_diag_code": self.observed_diag_code,
             "observed_diag_tier": self.observed_diag_tier,
             "verdict_matched": self.verdict_matched,
+            "executed_on_target": self.executed_on_target,
             "rejection_reason": self.rejection_reason,
             "toolchain_lock_sha256": self.toolchain_lock_sha256,
             "cache_namespace": self.cache_namespace,
@@ -83,6 +78,7 @@ class OutcomeReceipt:
             "observed_diag_code",
             "observed_diag_tier",
             "verdict_matched",
+            "executed_on_target",
             "rejection_reason",
             "toolchain_lock_sha256",
             "cache_namespace",
@@ -96,6 +92,7 @@ class OutcomeReceipt:
             case_id=str(raw["case_id"]),
             observed_outcome=str(raw["observed_outcome"]),
             verdict_matched=bool(raw["verdict_matched"]),
+            executed_on_target=raw["executed_on_target"],
             toolchain_lock_sha256=str(raw["toolchain_lock_sha256"]),
             cache_namespace=str(raw["cache_namespace"]),
             observed_diag_code=raw.get("observed_diag_code"),
@@ -143,10 +140,7 @@ class ExecutionReceipt:
 
     @property
     def executed_cases(self) -> int:
-        return sum(
-            _outcome_was_executed(o.observed_outcome, o.rejection_reason)
-            for o in self.outcome_receipts
-        )
+        return sum(o.executed_on_target for o in self.outcome_receipts)
 
     def body_without_digest(self) -> dict[str, Any]:
         body = {
@@ -187,10 +181,6 @@ class ExecutionReceipt:
         return body
 
 
-def case_verdict_was_executed(verdict: str) -> bool:
-    return verdict in ("match", "mismatch", "disputed")
-
-
 def verdict_to_observed_outcome(verdict: str) -> str:
     if verdict == "match":
         return "Pass"
@@ -212,7 +202,7 @@ def build_execution_receipt(
     toolchain_digest: str | None,
     validation_sha: str | None,
     cache_namespace: str,
-    case_verdicts: list[tuple[str, str, str | None]],
+    case_verdicts: list[tuple[str, str, str | None, bool]],
     toolchain_version: str | None = None,
     target_package: str | None = None,
     failure_signatures: tuple[str, ...] = (),
@@ -227,7 +217,7 @@ def build_execution_receipt(
     disputed = 0
     inconclusive = 0
 
-    for case_id, verdict, reason in case_verdicts:
+    for case_id, verdict, reason, executed_on_target in case_verdicts:
         if verdict == "match":
             matched += 1
         elif verdict == "mismatch":
@@ -244,6 +234,7 @@ def build_execution_receipt(
                 case_id=case_id,
                 observed_outcome=verdict_to_observed_outcome(verdict),
                 verdict_matched=(verdict == "match"),
+                executed_on_target=executed_on_target,
                 rejection_reason=None if verdict == "match" else (reason or verdict),
                 toolchain_lock_sha256=toolchain_lock_sha256,
                 cache_namespace=cache_namespace,
@@ -309,9 +300,7 @@ def verify_execution_receipt_dict(raw: dict[str, Any]) -> tuple[bool, str]:
     if len(outcomes) != raw.get("total_cases"):
         return False, "TamperDetected:total_cases_count_mismatch"
 
-    if "executed_cases" in raw and raw["executed_cases"] != sum(
-        _outcome_was_executed(o.observed_outcome, o.rejection_reason) for o in outcomes
-    ):
+    if raw.get("executed_cases") != sum(o.executed_on_target for o in outcomes):
         return False, "TamperDetected:executed_cases_count_mismatch"
 
     matched_actual = sum(1 for o in outcomes if o.verdict_matched)

@@ -654,7 +654,7 @@ def run_http_wire_suite(
     disputed = 0
     inconclusive = 0
     bundles: list[FailureBundle] = []
-    case_verdicts: list[tuple[str, str, str | None]] = []
+    case_verdicts: list[tuple[str, str, str | None, bool]] = []
 
     def _classify(b: bytes) -> str | None:
         try:
@@ -676,7 +676,7 @@ def run_http_wire_suite(
                 py_ref_client=py_ref_client,
                 node_client=node_client,
             )
-            case_verdicts.append((case_id, verdict.verdict, verdict.reason))
+            case_verdicts.append((case_id, verdict.verdict, verdict.reason, verdict.executed_on_target))
             if verdict.verdict == "match":
                 matched += 1
             elif verdict.verdict == "mismatch":

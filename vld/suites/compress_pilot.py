@@ -269,6 +269,7 @@ def _evaluate_single_compress_request(
                 "reject",
                 "roundtrip_interop",
                 reason=f"target_compress_failed:{comp_obs.outcome}:{comp_obs.detail}",
+                executed_on_target=comp_obs.executed_on_target,
             )
         expected_plain = Observation("expected-plaintext", "ok", value=body)
 
@@ -280,6 +281,7 @@ def _evaluate_single_compress_request(
                 "reject",
                 "roundtrip_interop",
                 reason=f"forward_interop_zlib_failed:{fwd_cmp.reason}",
+                executed_on_target=True,
             )
 
         if node_client is not None:
@@ -293,6 +295,7 @@ def _evaluate_single_compress_request(
                     "reject",
                     "roundtrip_interop",
                     reason=f"forward_interop_node_failed:{node_cmp.reason}",
+                    executed_on_target=True,
                 )
 
         # 2. External reference compresses plaintext (dynamic Huffman) -> Target must decompress back to exact plaintext
@@ -307,8 +310,9 @@ def _evaluate_single_compress_request(
                 "reject",
                 "roundtrip_interop",
                 reason=f"reverse_interop_target_decompress_failed:{rev_cmp.reason}",
+                executed_on_target=True,
             )
-        return ComparisonVerdict("match", "ok", "roundtrip_interop")
+        return ComparisonVerdict("match", "ok", "roundtrip_interop", executed_on_target=True)
 
     # op_code == 2 (bounded decompress) or op_code == 3 (safe archive path validation)
     target_obs = _exec_compress_worker(target_client, target_oracle_id, op_code, codec_code, max_out, body)
@@ -400,7 +404,7 @@ def run_compress_pilot(
     disputed = 0
     inconclusive = 0
     bundles: list[FailureBundle] = []
-    case_verdicts: list[tuple[str, str, str | None]] = []
+    case_verdicts: list[tuple[str, str, str | None, bool]] = []
 
     def _classify(req_b: bytes) -> str | None:
         v = _evaluate_single_compress_request(
@@ -420,7 +424,7 @@ def run_compress_pilot(
                 py_ref_client=py_ref_client,
                 node_client=node_client,
             )
-            case_verdicts.append((case_id, verdict.verdict, verdict.reason))
+            case_verdicts.append((case_id, verdict.verdict, verdict.reason, verdict.executed_on_target))
             if verdict.verdict == "match":
                 matched += 1
             elif verdict.verdict == "mismatch":

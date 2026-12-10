@@ -114,7 +114,7 @@ def run_kovasmith_emi_suite(
     mismatched = 0
     inconclusive = 0
     bundles: list[FailureBundle] = []
-    case_verdicts: list[tuple[str, str, str | None]] = []
+    case_verdicts: list[tuple[str, str, str | None, bool]] = []
     reducer = KovaSmithReducer(repo_root=repo_root)
 
     for cid, prog, cseed, dlog in programs:
@@ -122,7 +122,7 @@ def run_kovasmith_emi_suite(
             repo_root, prog, kova_binary=resolved_kova, fault_mode=fault_mode
         )
         verdict = _family_to_verdict(fam)
-        case_verdicts.append((cid, verdict.verdict, verdict.reason))
+        case_verdicts.append((cid, verdict.verdict, verdict.reason, bool(fam["observations"])))
         if verdict.verdict == "match":
             matched += 1
         elif verdict.verdict == "inconclusive":

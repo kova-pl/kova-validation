@@ -157,7 +157,7 @@ def run_kovasmith_scalar_suite(
     disputed = 0
     inconclusive = 0
     bundles: list[FailureBundle] = []
-    case_verdicts: list[tuple[str, str, str | None]] = []
+    case_verdicts: list[tuple[str, str, str | None, bool]] = []
 
     for cid, prog, cseed, dlog in programs:
         verdict, _ = evaluate_single_kovasmith_program(
@@ -168,7 +168,7 @@ def run_kovasmith_scalar_suite(
             fault_mode=fault_mode,
             build_inputs=build_inputs,
         )
-        case_verdicts.append((cid, verdict.verdict, verdict.reason))
+        case_verdicts.append((cid, verdict.verdict, verdict.reason, verdict.executed_on_target))
         if verdict.verdict == "match":
             matched += 1
         elif verdict.verdict == "mismatch":

@@ -140,13 +140,13 @@ def run_kovasmith_negative_suite(
     disputed = 0
     inconclusive = 0
     bundles: list[FailureBundle] = []
-    case_verdicts: list[tuple[str, str, str | None]] = []
+    case_verdicts: list[tuple[str, str, str | None, bool]] = []
 
     for cid, ncase, cseed, dlog in cases:
         verdict, _ = _evaluate_single_negative_case(
             ncase, resolved_kova=resolved_kova, fault_mode=fault_mode
         )
-        case_verdicts.append((cid, verdict.verdict, verdict.reason))
+        case_verdicts.append((cid, verdict.verdict, verdict.reason, verdict.executed_on_target))
         if verdict.verdict == "match":
             matched += 1
         elif verdict.verdict == "mismatch":

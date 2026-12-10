@@ -14,7 +14,6 @@ from vld.comparator import ComparisonVerdict, Observation, arbitrate_oracles, co
 from vld.corpus import CorpusCAS
 from vld.generator import generate_json_case
 from vld.oracle import build_default_json_registry, eval_pure_rfc8259, execute_json_worker
-from vld.receipt import case_verdict_was_executed
 from vld.replay import (
     FAILURE_BUNDLE_SCHEMA,
     FailureBundle,
@@ -68,13 +67,13 @@ class PilotRunReport:
     inconclusive: int
     oracles_used: tuple[str, ...]
     failure_bundles: tuple[FailureBundle, ...]
-    case_verdicts: tuple[tuple[str, str, str | None], ...] = ()
+    case_verdicts: tuple[tuple[str, str, str | None, bool], ...] = ()
     oracle_lock_manifest: dict[str, Any] = field(default_factory=dict)
     platform_isolated_targets: tuple[dict[str, str], ...] = ()
 
     @property
     def executed_cases(self) -> int:
-        return sum(case_verdict_was_executed(verdict) for _, verdict, _ in self.case_verdicts)
+        return sum(executed for _, _, _, executed in self.case_verdicts)
 
     def exit_code(self) -> int:
         if self.mismatched > 0:
@@ -227,7 +226,7 @@ def run_json_pilot(
     disputed = 0
     inconclusive = 0
     bundles: list[FailureBundle] = []
-    case_verdicts: list[tuple[str, str, str | None]] = []
+    case_verdicts: list[tuple[str, str, str | None, bool]] = []
 
     try:
         target_client.start()
@@ -239,7 +238,7 @@ def run_json_pilot(
                 py_ref_client=py_ref_client,
                 node_client=node_client,
             )
-            case_verdicts.append((case_id, verdict.verdict, verdict.reason))
+            case_verdicts.append((case_id, verdict.verdict, verdict.reason, verdict.executed_on_target))
             if verdict.verdict == "match":
                 matched += 1
             elif verdict.verdict == "mismatch":

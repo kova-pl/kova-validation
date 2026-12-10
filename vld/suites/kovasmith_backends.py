@@ -28,8 +28,8 @@ class BackendMatrixRunReport(PilotRunReport):
     def to_dict(self) -> dict[str, Any]:
         report = super().to_dict()
         report["case_verdicts"] = [
-            {"case_id": case_id, "verdict": verdict, "reason": reason}
-            for case_id, verdict, reason in self.case_verdicts
+            {"case_id": case_id, "verdict": verdict, "reason": reason, "executed_on_target": executed}
+            for case_id, verdict, reason, executed in self.case_verdicts
         ]
         return report
 
@@ -143,7 +143,7 @@ def run_kovasmith_backends_suite(
     disputed = 0
     inconclusive = 0
     bundles: list[FailureBundle] = []
-    case_verdicts: list[tuple[str, str, str | None]] = []
+    case_verdicts: list[tuple[str, str, str | None, bool]] = []
     oracles_used: set[str] = set()
     isolated_targets: dict[str, dict[str, str]] = {}
 
@@ -158,7 +158,7 @@ def run_kovasmith_backends_suite(
         oracles_used.update(cell.oracles_used)
         isolated_targets.update((entry["target_id"], entry) for entry in cell.platform_isolated_targets)
         verdict = _cell_to_verdict(cell)
-        case_verdicts.append((cid, verdict.verdict, verdict.reason))
+        case_verdicts.append((cid, verdict.verdict, verdict.reason, cell.executed_on_target))
         if verdict.verdict == "match":
             matched += 1
         elif verdict.verdict == "mismatch":
