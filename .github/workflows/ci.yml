@@ -60,22 +60,22 @@ jobs:
       - name: Run JSON differential pilot corpus & fuzzer (VLD-S02 / VLD-F10)
         if: ${{ !cancelled() && steps.kova.outcome == 'success' }}
         run: |
-          python3 -m vld run --require-kova --suite json_pilot --use-node --receipt-out /tmp/json-corpus-receipt.json
-          python3 -m vld verify-receipt --receipt /tmp/json-corpus-receipt.json
+          python3 -m vld run --require-kova --suite json_pilot --use-node --receipt-out /tmp/json-corpus-receipt.json --receipt-record-out /tmp/json-corpus-receipt.json.sha256
+          python3 -m vld verify-receipt --receipt /tmp/json-corpus-receipt.json --trusted-run-record /tmp/json-corpus-receipt.json.sha256
           python3 -m vld fuzz --require-kova --suite json_pilot --seed 42 --budget 50 --use-node
 
       - name: Run Collections state-machine differential pilot & fuzzer (VLD-S03)
         if: ${{ !cancelled() && steps.kova.outcome == 'success' }}
         run: |
-          python3 -m vld run --require-kova --suite collections_pilot --use-node --receipt-out /tmp/collections-receipt.json
-          python3 -m vld verify-receipt --receipt /tmp/collections-receipt.json
+          python3 -m vld run --require-kova --suite collections_pilot --use-node --receipt-out /tmp/collections-receipt.json --receipt-record-out /tmp/collections-receipt.json.sha256
+          python3 -m vld verify-receipt --receipt /tmp/collections-receipt.json --trusted-run-record /tmp/collections-receipt.json.sha256
           python3 -m vld fuzz --require-kova --suite collections_pilot --seed 42 --budget 50 --use-node
 
       - name: Run Compress bidirectional interop differential pilot & fuzzer (VLD-S04)
         if: ${{ !cancelled() && steps.kova.outcome == 'success' }}
         run: |
-          python3 -m vld run --require-kova --suite compress_pilot --use-node --receipt-out /tmp/compress-receipt.json
-          python3 -m vld verify-receipt --receipt /tmp/compress-receipt.json
+          python3 -m vld run --require-kova --suite compress_pilot --use-node --receipt-out /tmp/compress-receipt.json --receipt-record-out /tmp/compress-receipt.json.sha256
+          python3 -m vld verify-receipt --receipt /tmp/compress-receipt.json --trusted-run-record /tmp/compress-receipt.json.sha256
           python3 -m vld fuzz --require-kova --suite compress_pilot --seed 42 --budget 50 --use-node
 
       - name: Audit VLD-S01 stdlib & ecosystem target matrix against installed SDK
@@ -89,78 +89,78 @@ jobs:
       - name: Run Bytes / RFC 4648 / LEB128 / CRC & XXH3 P0 suite (VLD-S05)
         if: ${{ !cancelled() && steps.kova.outcome == 'success' }}
         run: |
-          python3 -m vld run --require-kova --suite bytes_encoding_hash --use-node --receipt-out /tmp/bytes-receipt.json
-          python3 -m vld verify-receipt --receipt /tmp/bytes-receipt.json
+          python3 -m vld run --require-kova --suite bytes_encoding_hash --use-node --receipt-out /tmp/bytes-receipt.json --receipt-record-out /tmp/bytes-receipt.json.sha256
+          python3 -m vld verify-receipt --receipt /tmp/bytes-receipt.json --trusted-run-record /tmp/bytes-receipt.json.sha256
           python3 -m vld fuzz --require-kova --suite bytes_encoding_hash --seed 42 --budget 40 --use-node
 
       - name: Run Unicode UAX #15 / UAX #29 / RFC 3629 P0 suite (VLD-S06)
         if: ${{ !cancelled() && steps.kova.outcome == 'success' }}
         run: |
-          python3 -m vld run --require-kova --suite unicode_text --use-node --receipt-out /tmp/unicode-receipt.json
-          python3 -m vld verify-receipt --receipt /tmp/unicode-receipt.json
+          python3 -m vld run --require-kova --suite unicode_text --use-node --receipt-out /tmp/unicode-receipt.json --receipt-record-out /tmp/unicode-receipt.json.sha256
+          python3 -m vld verify-receipt --receipt /tmp/unicode-receipt.json --trusted-run-record /tmp/unicode-receipt.json.sha256
           python3 -m vld fuzz --require-kova --suite unicode_text --seed 42 --budget 35 --use-node
 
       - name: Run IEEE 754-2019 / Decimal / Checked Integer P0 suite (VLD-S07)
         if: ${{ !cancelled() && steps.kova.outcome == 'success' }}
         run: |
-          python3 -m vld run --require-kova --suite math_ieee754 --use-node --receipt-out /tmp/math-receipt.json
-          python3 -m vld verify-receipt --receipt /tmp/math-receipt.json
+          python3 -m vld run --require-kova --suite math_ieee754 --use-node --receipt-out /tmp/math-receipt.json --receipt-record-out /tmp/math-receipt.json.sha256
+          python3 -m vld verify-receipt --receipt /tmp/math-receipt.json --trusted-run-record /tmp/math-receipt.json.sha256
           python3 -m vld fuzz --require-kova --suite math_ieee754 --seed 42 --budget 45 --use-node
 
       - name: Run Cryptographic KAT & Project Wycheproof P0 suite (VLD-S08)
         if: ${{ !cancelled() && steps.kova.outcome == 'success' }}
         run: |
-          python3 -m vld run --require-kova --suite crypto_wycheproof --use-node --receipt-out /tmp/crypto-receipt.json
-          python3 -m vld verify-receipt --receipt /tmp/crypto-receipt.json
+          python3 -m vld run --require-kova --suite crypto_wycheproof --use-node --receipt-out /tmp/crypto-receipt.json --receipt-record-out /tmp/crypto-receipt.json.sha256
+          python3 -m vld verify-receipt --receipt /tmp/crypto-receipt.json --trusted-run-record /tmp/crypto-receipt.json.sha256
           python3 -m vld fuzz --require-kova --suite crypto_wycheproof --seed 42 --budget 35 --use-node
 
       - name: Run Regex Thompson NFA linear-time P1 suite (VLD-S09)
         if: ${{ !cancelled() && steps.kova.outcome == 'success' }}
         run: |
-          python3 -m vld run --require-kova --suite regex_linear --use-node --receipt-out /tmp/regex-receipt.json
-          python3 -m vld verify-receipt --receipt /tmp/regex-receipt.json
+          python3 -m vld run --require-kova --suite regex_linear --use-node --receipt-out /tmp/regex-receipt.json --receipt-record-out /tmp/regex-receipt.json.sha256
+          python3 -m vld verify-receipt --receipt /tmp/regex-receipt.json --trusted-run-record /tmp/regex-receipt.json.sha256
           python3 -m vld fuzz --require-kova --suite regex_linear --seed 42 --budget 35 --use-node
 
       - name: Run URL RFC 3986 & OS Lexical Path P1 suite (VLD-S10)
         if: ${{ !cancelled() && steps.kova.outcome == 'success' }}
         run: |
-          python3 -m vld run --require-kova --suite url_path --use-node --receipt-out /tmp/urlpath-receipt.json
-          python3 -m vld verify-receipt --receipt /tmp/urlpath-receipt.json
+          python3 -m vld run --require-kova --suite url_path --use-node --receipt-out /tmp/urlpath-receipt.json --receipt-record-out /tmp/urlpath-receipt.json.sha256
+          python3 -m vld verify-receipt --receipt /tmp/urlpath-receipt.json --trusted-run-record /tmp/urlpath-receipt.json.sha256
           python3 -m vld fuzz --require-kova --suite url_path --seed 42 --budget 35 --use-node
 
       - name: Run RFC 3339 Civil Time, Pinned TZif v2 & SemVer 2.0.0 P1 suite (VLD-S11)
         if: ${{ !cancelled() && steps.kova.outcome == 'success' }}
         run: |
-          python3 -m vld run --require-kova --suite time_semver --use-node --receipt-out /tmp/timesemver-receipt.json
-          python3 -m vld verify-receipt --receipt /tmp/timesemver-receipt.json
+          python3 -m vld run --require-kova --suite time_semver --use-node --receipt-out /tmp/timesemver-receipt.json --receipt-record-out /tmp/timesemver-receipt.json.sha256
+          python3 -m vld verify-receipt --receipt /tmp/timesemver-receipt.json --trusted-run-record /tmp/timesemver-receipt.json.sha256
           python3 -m vld fuzz --require-kova --suite time_semver --seed 42 --budget 35 --use-node
 
       - name: Run RFC 4180 CSV, TOML v1.0.0 & Safe YAML 1.2 P1 suite (VLD-S12)
         if: ${{ !cancelled() && steps.kova.outcome == 'success' }}
         run: |
-          python3 -m vld run --require-kova --suite csv_toml_yaml --use-node --receipt-out /tmp/csvtomlyaml-receipt.json
-          python3 -m vld verify-receipt --receipt /tmp/csvtomlyaml-receipt.json
+          python3 -m vld run --require-kova --suite csv_toml_yaml --use-node --receipt-out /tmp/csvtomlyaml-receipt.json --receipt-record-out /tmp/csvtomlyaml-receipt.json.sha256
+          python3 -m vld verify-receipt --receipt /tmp/csvtomlyaml-receipt.json --trusted-run-record /tmp/csvtomlyaml-receipt.json.sha256
           python3 -m vld fuzz --require-kova --suite csv_toml_yaml --seed 42 --budget 35 --use-node
 
       - name: Run JSON Schema Draft 2020-12 Offline P1 suite (VLD-S13)
         if: ${{ !cancelled() && steps.kova.outcome == 'success' }}
         run: |
-          python3 -m vld run --require-kova --suite json_schema --use-node --receipt-out /tmp/jsonschema-receipt.json
-          python3 -m vld verify-receipt --receipt /tmp/jsonschema-receipt.json
+          python3 -m vld run --require-kova --suite json_schema --use-node --receipt-out /tmp/jsonschema-receipt.json --receipt-record-out /tmp/jsonschema-receipt.json.sha256
+          python3 -m vld verify-receipt --receipt /tmp/jsonschema-receipt.json --trusted-run-record /tmp/jsonschema-receipt.json.sha256
           python3 -m vld fuzz --require-kova --suite json_schema --seed 42 --budget 35 --use-node
 
       - name: Run HTTP/1.1 RFC 9112 Smuggling Prevention & SSE P1 suite (VLD-S14)
         if: ${{ !cancelled() && steps.kova.outcome == 'success' }}
         run: |
-          python3 -m vld run --require-kova --suite http_wire --use-node --receipt-out /tmp/httpwire-receipt.json
-          python3 -m vld verify-receipt --receipt /tmp/httpwire-receipt.json
+          python3 -m vld run --require-kova --suite http_wire --use-node --receipt-out /tmp/httpwire-receipt.json --receipt-record-out /tmp/httpwire-receipt.json.sha256
+          python3 -m vld verify-receipt --receipt /tmp/httpwire-receipt.json --trusted-run-record /tmp/httpwire-receipt.json.sha256
           python3 -m vld fuzz --require-kova --suite http_wire --seed 42 --budget 35 --use-node
 
       - name: Run Cache LRU-TTL, IO Stream & Sandboxed OsFs State-Machine P1 suite (VLD-S15)
         if: ${{ !cancelled() && steps.kova.outcome == 'success' }}
         run: |
-          python3 -m vld run --require-kova --suite cache_io_fs --use-node --receipt-out /tmp/cacheiofs-receipt.json
-          python3 -m vld verify-receipt --receipt /tmp/cacheiofs-receipt.json
+          python3 -m vld run --require-kova --suite cache_io_fs --use-node --receipt-out /tmp/cacheiofs-receipt.json --receipt-record-out /tmp/cacheiofs-receipt.json.sha256
+          python3 -m vld verify-receipt --receipt /tmp/cacheiofs-receipt.json --trusted-run-record /tmp/cacheiofs-receipt.json.sha256
           python3 -m vld fuzz --require-kova --suite cache_io_fs --seed 42 --budget 35 --use-node
 
       - name: Audit Ecosystem Suite Registration, Public-SDK Boundary & Driver-TCK Interop (VLD-S16)
@@ -170,15 +170,15 @@ jobs:
       - name: Run public std.sql bindings and transactions
         if: ${{ !cancelled() && steps.kova.outcome == 'success' }}
         run: |
-          python3 -m vld run --require-kova --suite std_sql --target kova-std-sql --receipt-out /tmp/std-sql-receipt.json
-          python3 -m vld verify-receipt --receipt /tmp/std-sql-receipt.json
+          python3 -m vld run --require-kova --suite std_sql --target kova-std-sql --receipt-out /tmp/std-sql-receipt.json --receipt-record-out /tmp/std-sql-receipt.json.sha256
+          python3 -m vld verify-receipt --receipt /tmp/std-sql-receipt.json --trusted-run-record /tmp/std-sql-receipt.json.sha256
           python3 -m vld fuzz --require-kova --suite std_sql --target kova-std-sql --seed 42 --budget 35
 
       - name: Run public std.web runtime differential suite
         if: ${{ !cancelled() && steps.kova.outcome == 'success' }}
         run: |
-          python3 -m vld run --require-kova --suite std_web --target kova-std-web --receipt-out /tmp/std-web-receipt.json
-          python3 -m vld verify-receipt --receipt /tmp/std-web-receipt.json
+          python3 -m vld run --require-kova --suite std_web --target kova-std-web --receipt-out /tmp/std-web-receipt.json --receipt-record-out /tmp/std-web-receipt.json.sha256
+          python3 -m vld verify-receipt --receipt /tmp/std-web-receipt.json --trusted-run-record /tmp/std-web-receipt.json.sha256
           python3 -m vld fuzz --require-kova --suite std_web --target kova-std-web --seed 42 --budget 35
 
       - name: Audit KovaSmith Program Model v1 & Support Matrix (VLD-C01)
@@ -188,57 +188,57 @@ jobs:
       - name: Run KovaSmith Deterministic Scalar Golden & Type-Directed Fuzzer (VLD-C02 / VLD-C03)
         if: ${{ !cancelled() && steps.kova.outcome == 'success' }}
         run: |
-          python3 -m vld run --require-kova --suite kovasmith_scalar --use-node --receipt-out /tmp/kovasmith-scalar-receipt.json
-          python3 -m vld verify-receipt --receipt /tmp/kovasmith-scalar-receipt.json
+          python3 -m vld run --require-kova --suite kovasmith_scalar --use-node --receipt-out /tmp/kovasmith-scalar-receipt.json --receipt-record-out /tmp/kovasmith-scalar-receipt.json.sha256
+          python3 -m vld verify-receipt --receipt /tmp/kovasmith-scalar-receipt.json --trusted-run-record /tmp/kovasmith-scalar-receipt.json.sha256
           python3 -m vld fuzz --require-kova --suite kovasmith_scalar --seed 42 --budget 10 --use-node
 
       - name: Run KovaSmith Single-Rule Negative Diagnostic Conformance & Fuzzer (VLD-C04)
         if: ${{ !cancelled() && steps.kova.outcome == 'success' }}
         run: |
-          python3 -m vld run --require-kova --suite kovasmith_negative --receipt-out /tmp/kovasmith-neg-receipt.json
-          python3 -m vld verify-receipt --receipt /tmp/kovasmith-neg-receipt.json
+          python3 -m vld run --require-kova --suite kovasmith_negative --receipt-out /tmp/kovasmith-neg-receipt.json --receipt-record-out /tmp/kovasmith-neg-receipt.json.sha256
+          python3 -m vld verify-receipt --receipt /tmp/kovasmith-neg-receipt.json --trusted-run-record /tmp/kovasmith-neg-receipt.json.sha256
           python3 -m vld fuzz --require-kova --suite kovasmith_negative --seed 42 --budget 12
 
       - name: Run KovaSmith Generics, Trait Dispatch, Match & Aggregate Layout Suite (VLD-C05)
         if: ${{ !cancelled() && steps.kova.outcome == 'success' }}
         run: |
-          python3 -m vld run --require-kova --suite kovasmith_poly_agg --receipt-out /tmp/kovasmith-poly-receipt.json
-          python3 -m vld verify-receipt --receipt /tmp/kovasmith-poly-receipt.json
+          python3 -m vld run --require-kova --suite kovasmith_poly_agg --receipt-out /tmp/kovasmith-poly-receipt.json --receipt-record-out /tmp/kovasmith-poly-receipt.json.sha256
+          python3 -m vld verify-receipt --receipt /tmp/kovasmith-poly-receipt.json --trusted-run-record /tmp/kovasmith-poly-receipt.json.sha256
           python3 -m vld fuzz --require-kova --suite kovasmith_poly_agg --seed 42 --budget 6
 
       - name: Run KovaSmith Ownership, Effect, Defer LIFO & Lifecycle Suite (VLD-C06)
         if: ${{ !cancelled() && steps.kova.outcome == 'success' }}
         run: |
-          python3 -m vld run --require-kova --suite kovasmith_lifecycle --receipt-out /tmp/kovasmith-life-receipt.json
-          python3 -m vld verify-receipt --receipt /tmp/kovasmith-life-receipt.json
+          python3 -m vld run --require-kova --suite kovasmith_lifecycle --receipt-out /tmp/kovasmith-life-receipt.json --receipt-record-out /tmp/kovasmith-life-receipt.json.sha256
+          python3 -m vld verify-receipt --receipt /tmp/kovasmith-life-receipt.json --trusted-run-record /tmp/kovasmith-life-receipt.json.sha256
           python3 -m vld fuzz --require-kova --suite kovasmith_lifecycle --seed 42 --budget 5
 
       - name: Run KovaSmith 5-Backend Native/LLVM/Wasm Differential Matrix (VLD-C07)
         if: ${{ !cancelled() && steps.kova.outcome == 'success' }}
         run: |
-          python3 -m vld run --require-kova --suite kovasmith_backends --use-node --receipt-out /tmp/kovasmith-backends-receipt.json
-          python3 -m vld verify-receipt --receipt /tmp/kovasmith-backends-receipt.json
+          python3 -m vld run --require-kova --suite kovasmith_backends --use-node --receipt-out /tmp/kovasmith-backends-receipt.json --receipt-record-out /tmp/kovasmith-backends-receipt.json.sha256
+          python3 -m vld verify-receipt --receipt /tmp/kovasmith-backends-receipt.json --trusted-run-record /tmp/kovasmith-backends-receipt.json.sha256
           python3 -m vld fuzz --require-kova --suite kovasmith_backends --seed 42 --budget 2 --use-node
 
       - name: Run KovaSmith Metamorphic, EMI & Multi-File Package Split Suite (VLD-C08)
         if: ${{ !cancelled() && steps.kova.outcome == 'success' }}
         run: |
-          python3 -m vld run --require-kova --suite kovasmith_emi --receipt-out /tmp/kovasmith-emi-receipt.json
-          python3 -m vld verify-receipt --receipt /tmp/kovasmith-emi-receipt.json
+          python3 -m vld run --require-kova --suite kovasmith_emi --receipt-out /tmp/kovasmith-emi-receipt.json --receipt-record-out /tmp/kovasmith-emi-receipt.json.sha256
+          python3 -m vld verify-receipt --receipt /tmp/kovasmith-emi-receipt.json --trusted-run-record /tmp/kovasmith-emi-receipt.json.sha256
           python3 -m vld fuzz --require-kova --suite kovasmith_emi --seed 42 --budget 2
 
       - name: Run KovaSmith Build Graph, Incremental CAS & Bootstrap Differential Suite (VLD-C09)
         if: ${{ !cancelled() && steps.kova.outcome == 'success' }}
         run: |
-          python3 -m vld run --require-kova --suite kovasmith_build_cas --receipt-out /tmp/kovasmith-cas-receipt.json
-          python3 -m vld verify-receipt --receipt /tmp/kovasmith-cas-receipt.json
+          python3 -m vld run --require-kova --suite kovasmith_build_cas --receipt-out /tmp/kovasmith-cas-receipt.json --receipt-record-out /tmp/kovasmith-cas-receipt.json.sha256
+          python3 -m vld verify-receipt --receipt /tmp/kovasmith-cas-receipt.json --trusted-run-record /tmp/kovasmith-cas-receipt.json.sha256
           python3 -m vld fuzz --require-kova --suite kovasmith_build_cas --seed 42 --budget 1
 
       - name: Run KovaSmith Historical Migration & Public Toolchain Interface Suite (VLD-C10)
         if: ${{ !cancelled() && steps.kova.outcome == 'success' }}
         run: |
-          python3 -m vld run --require-kova --suite kovasmith_toolchain_compat --receipt-out /tmp/kovasmith-compat-receipt.json
-          python3 -m vld verify-receipt --receipt /tmp/kovasmith-compat-receipt.json
+          python3 -m vld run --require-kova --suite kovasmith_toolchain_compat --receipt-out /tmp/kovasmith-compat-receipt.json --receipt-record-out /tmp/kovasmith-compat-receipt.json.sha256
+          python3 -m vld verify-receipt --receipt /tmp/kovasmith-compat-receipt.json --trusted-run-record /tmp/kovasmith-compat-receipt.json.sha256
           python3 -m vld fuzz --require-kova --suite kovasmith_toolchain_compat --seed 42 --budget 1
 
       - name: Evaluate VLD-C11 KovaSmith Distribution, EMI, Oracle Independence & 8-Suite Mutation Score
@@ -264,5 +264,5 @@ jobs:
       - name: Fuzz 500 generated programs
         run: |
           log=$(mktemp)
-          python3 -m vld fuzz --require-kova --suite kovasmith_scalar --target kova-compiler-scalar-o0 --seed "${{ github.run_id }}" --budget 500 --use-node --receipt-out /tmp/kovasmith-nightly-receipt.json >"$log" 2>&1 || { tail -n 80 "$log"; exit 1; }
-          python3 -m vld verify-receipt --receipt /tmp/kovasmith-nightly-receipt.json
+          python3 -m vld fuzz --require-kova --suite kovasmith_scalar --target kova-compiler-scalar-o0 --seed "${{ github.run_id }}" --budget 500 --use-node --receipt-out /tmp/kovasmith-nightly-receipt.json --receipt-record-out /tmp/kovasmith-nightly-receipt.json.sha256 >"$log" 2>&1 || { tail -n 80 "$log"; exit 1; }
+          python3 -m vld verify-receipt --receipt /tmp/kovasmith-nightly-receipt.json --trusted-run-record /tmp/kovasmith-nightly-receipt.json.sha256

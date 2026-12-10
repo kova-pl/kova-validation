@@ -230,6 +230,12 @@ def cmd_run_or_fuzz(args: argparse.Namespace, *, mode: str) -> int:
     require_kova = args.require_kova or args.target.startswith("kova-")
     driver_tck = None
     try:
+        if mode == "fuzz" and args.budget <= 0:
+            raise ValueError("--budget must be positive")
+        if args.receipt_record_out and (
+            not args.receipt_out or args.receipt_record_out.resolve() == args.receipt_out.resolve()
+        ):
+            raise ValueError("--receipt-record-out requires a distinct --receipt-out path")
         if require_kova and args.target not in ("auto", kova_target):
             raise ValueError(f"{args.suite} requires Kova target {kova_target}")
         requested_target = kova_target if require_kova else args.target
@@ -276,6 +282,17 @@ def cmd_run_or_fuzz(args: argparse.Namespace, *, mode: str) -> int:
         for bundle in report.failure_bundles:
             write_failure_bundle(bundle, out_dir / f"{bundle.bundle_id}.json")
 
+    result = report.to_dict()
+    if driver_tck is not None:
+        result["driver_tck"] = driver_tck
+        if result["exit_code"] == 0 and driver_tck["status"] != "complete":
+            result["exit_code"] = 1
+    if report.executed_cases == 0:
+        result["exit_code"] = result["exit_code"] or 1
+        result["error"] = "Target produced no completed case outcomes"
+        print(json.dumps(result, indent=2, ensure_ascii=False))
+        return result["exit_code"]
+
     if args.receipt_out:
         lock_data, lock_sha = load_toolchain_lock(REPO_ROOT / "locks" / "toolchain-baseline.v1.json")
         iso_env = build_isolated_execution_env(lock_data, f"vld-{args.suite}-{mode}")
@@ -297,16 +314,14 @@ def cmd_run_or_fuzz(args: argparse.Namespace, *, mode: str) -> int:
             driver_tck=driver_tck,
             target_build=target_build,
         )
-        write_execution_receipt(receipt, Path(args.receipt_out))
-
-    result = report.to_dict()
-    if require_kova and report.executed_cases == 0:
-        result["exit_code"] = result["exit_code"] or 1
-        result["error"] = "Kova target produced no completed case outcomes"
-    if driver_tck is not None:
-        result["driver_tck"] = driver_tck
-        if result["exit_code"] == 0 and driver_tck["status"] != "complete":
-            result["exit_code"] = 1
+        try:
+            write_execution_receipt(receipt, args.receipt_out)
+            if args.receipt_record_out:
+                args.receipt_record_out.parent.mkdir(parents=True, exist_ok=True)
+                args.receipt_record_out.write_text(receipt.receipt_sha256 + "\n", encoding="ascii")
+        except OSError as exc:
+            print(json.dumps({"status": "error", "error": str(exc)}, indent=2))
+            return 1
     print(json.dumps(result, indent=2, ensure_ascii=False))
     return result["exit_code"]
 
@@ -322,7 +337,13 @@ def _receipt_target_package(report: PilotRunReport, *, used_kova: bool) -> str:
 
 
 def cmd_verify_receipt(args: argparse.Namespace) -> int:
-    ok, status = verify_execution_receipt_file(Path(args.receipt))
+    try:
+        expected = args.trusted_run_record.read_text(encoding="ascii").strip()
+        if len(expected) != 64 or any(c not in "0123456789abcdef" for c in expected):
+            raise ValueError("trusted run record must contain a SHA-256 digest")
+        ok, status = verify_execution_receipt_file(Path(args.receipt), expected_sha256=expected)
+    except (OSError, ValueError) as exc:
+        ok, status = False, f"Invalid trusted run record: {exc}"
     print(
         json.dumps(
             {
@@ -924,7 +945,8 @@ def build_parser() -> argparse.ArgumentParser:
         p.add_argument("--budget", type=int, default=50)
         p.add_argument("--fault-mode", default="none")
         p.add_argument("--bundle-dir", default=None)
-        p.add_argument("--receipt-out", default=None)
+        p.add_argument("--receipt-out", type=Path)
+        p.add_argument("--receipt-record-out", type=Path, help="Write the receipt digest to a trusted run record")
         if mode == "corpus":
             p.add_argument("--driver-tck-report", type=Path, help="Ingest HTTP driver-tck results into VLD-S14")
         else:
@@ -949,6 +971,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_rcpt = sub.add_parser("verify-receipt", help="Verify a tamper-evident ExecutionReceipt JSON file")
     p_rcpt.add_argument("--receipt", required=True)
+    p_rcpt.add_argument("--trusted-run-record", type=Path, required=True, help="Read the expected digest from a trusted run record")
     p_rcpt.set_defaults(func=cmd_verify_receipt)
 
     p_aud = sub.add_parser("audit-targets", help="Audit VLD-S01 stdlib, x/* and external ecosystem target matrix")

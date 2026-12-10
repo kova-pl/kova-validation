@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import tempfile
@@ -13,6 +14,7 @@ from vld.cli import main as cli_main
 from vld.receipt import (
     OutcomeReceipt,
     build_execution_receipt,
+    compute_outcome_chain_sha256,
     verify_execution_receipt_dict,
     verify_execution_receipt_file,
 )
@@ -102,6 +104,8 @@ class TestF10ExecutionReceipt(unittest.TestCase):
     def test_cli_run_receipt_out_and_verify_receipt(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             rcpt_path = Path(tmp) / "exec_receipt.json"
+            record = Path(tmp) / "trusted.sha256"
+            verify = ["verify-receipt", "--receipt", str(rcpt_path), "--trusted-run-record", str(record)]
             rc = cli_main(
                 [
                     "run",
@@ -111,11 +115,13 @@ class TestF10ExecutionReceipt(unittest.TestCase):
                     "python-stdlib-json",
                     "--receipt-out",
                     str(rcpt_path),
+                    "--receipt-record-out",
+                    str(record),
                 ]
             )
             self.assertEqual(rc, 0)
             self.assertTrue(rcpt_path.is_file())
-            self.assertEqual(cli_main(["verify-receipt", "--receipt", str(rcpt_path)]), 0)
+            self.assertEqual(cli_main(verify), 0)
 
             # Corrupt the file on disk and verify exit code 1
             doc = json.loads(rcpt_path.read_text(encoding="utf-8"))
@@ -127,7 +133,51 @@ class TestF10ExecutionReceipt(unittest.TestCase):
             ok, reason = verify_execution_receipt_file(rcpt_path)
             self.assertFalse(ok)
             self.assertIn("TamperDetected", reason)
-            self.assertEqual(cli_main(["verify-receipt", "--receipt", str(rcpt_path)]), 1)
+            self.assertEqual(cli_main(verify), 1)
+
+            def reseal(claims: dict) -> None:
+                claims.pop("receipt_sha256", None)
+                body = json.dumps(claims, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+                claims["receipt_sha256"] = hashlib.sha256(body.encode()).hexdigest()
+                rcpt_path.write_text(json.dumps(claims), encoding="utf-8")
+
+            claims = {**doc, "suite": "edited_suite", "target_package": "edited_package",
+                      "oracle_lock_sha256": "f" * 64}
+            reseal(claims)
+            self.assertEqual(verify_execution_receipt_file(rcpt_path), (True, "ok"))
+            self.assertEqual(cli_main(verify), 1)
+
+            for retained in (1, 0):
+                outcomes = doc["outcome_receipts"][:retained]
+                shortened = {
+                    **doc, "total_cases": retained, "executed_cases": retained, "matched": retained,
+                    "outcome_receipts": outcomes,
+                    "outcome_chain_sha256": compute_outcome_chain_sha256(
+                        [OutcomeReceipt.from_dict(item) for item in outcomes]
+                    ),
+                }
+                reseal(shortened)
+                self.assertEqual(cli_main(verify), 1)
+                if not retained:
+                    self.assertIn("no_executed_cases", verify_execution_receipt_file(rcpt_path)[1])
+
+    def test_empty_execution_does_not_publish_a_receipt(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            receipt = Path(tmp) / "empty.json"
+            record = Path(tmp) / "empty.sha256"
+            paths = ["--receipt-out", str(receipt), "--receipt-record-out", str(record)]
+            self.assertEqual(cli_main(["fuzz", "--require-kova", "--budget", "0", *paths]), 1)
+
+            with patch("vld.cli.run_json_pilot") as runner:
+                runner.return_value.target_oracle = "python-stdlib-json"
+                runner.return_value.oracle_lock_manifest = {}
+                runner.return_value.failure_bundles = ()
+                runner.return_value.executed_cases = 0
+                runner.return_value.to_dict.return_value = {"exit_code": 0}
+                self.assertEqual(cli_main(["run", *paths]), 1)
+
+            self.assertFalse(receipt.exists())
+            self.assertFalse(record.exists())
 
     def test_missing_kova_fails_before_suite_execution(self) -> None:
         with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"PATH": tmp}):

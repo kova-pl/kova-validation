@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 from dataclasses import dataclass
 from pathlib import Path
@@ -283,8 +284,10 @@ def write_execution_receipt(receipt: ExecutionReceipt, path: Path) -> Path:
     return path
 
 
-def verify_execution_receipt_dict(raw: dict[str, Any]) -> tuple[bool, str]:
-    """Fail-closed verification of an ExecutionReceipt dictionary; returns (ok, status_or_reason)."""
+def verify_execution_receipt_dict(
+    raw: dict[str, Any], *, expected_sha256: str | None = None,
+) -> tuple[bool, str]:
+    """Check receipt integrity and bind it to a trusted digest when supplied."""
     if raw.get("schema_version") != EXECUTION_RECEIPT_SCHEMA:
         return False, f"TamperDetected:invalid_schema_version:{raw.get('schema_version')!r}"
 
@@ -300,8 +303,11 @@ def verify_execution_receipt_dict(raw: dict[str, Any]) -> tuple[bool, str]:
     if len(outcomes) != raw.get("total_cases"):
         return False, "TamperDetected:total_cases_count_mismatch"
 
-    if raw.get("executed_cases") != sum(o.executed_on_target for o in outcomes):
+    executed = sum(o.executed_on_target for o in outcomes)
+    if type(raw.get("executed_cases")) is not int or raw["executed_cases"] != executed:
         return False, "TamperDetected:executed_cases_count_mismatch"
+    if executed == 0:
+        return False, "TamperDetected:no_executed_cases"
 
     matched_actual = sum(1 for o in outcomes if o.verdict_matched)
     if matched_actual != raw.get("matched"):
@@ -323,15 +329,19 @@ def verify_execution_receipt_dict(raw: dict[str, Any]) -> tuple[bool, str]:
     actual_body_sha = _sha256_hex(_canonical_json_bytes(body))
     if actual_body_sha != claimed_sha:
         return False, "TamperDetected:receipt_sha256_mismatch"
+    if expected_sha256 is not None and not hmac.compare_digest(actual_body_sha, expected_sha256):
+        return False, "TamperDetected:trusted_run_digest_mismatch"
 
     return True, "ok"
 
 
-def verify_execution_receipt_file(path: Path) -> tuple[bool, str]:
+def verify_execution_receipt_file(
+    path: Path, *, expected_sha256: str | None = None,
+) -> tuple[bool, str]:
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
     except Exception as exc:
         return False, f"TamperDetected:json_parse_error:{exc}"
     if not isinstance(raw, dict):
         return False, "TamperDetected:receipt_root_not_object"
-    return verify_execution_receipt_dict(raw)
+    return verify_execution_receipt_dict(raw, expected_sha256=expected_sha256)

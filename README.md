@@ -54,8 +54,8 @@ python3 -m vld probe --channel nightly --require-kova
 python3 -m vld validate-fixtures
 
 # Execute corpus & deterministic fuzzing with tamper-evident execution receipts
-python3 -m vld run --suite json_pilot --use-node --receipt-out /tmp/json-receipt.json
-python3 -m vld verify-receipt --receipt /tmp/json-receipt.json
+python3 -m vld run --suite json_pilot --use-node --receipt-out /tmp/json-receipt.json --receipt-record-out /tmp/json-receipt.sha256
+python3 -m vld verify-receipt --receipt /tmp/json-receipt.json --trusted-run-record /tmp/json-receipt.sha256
 python3 -m vld fuzz --suite collections_pilot --seed 42 --budget 50 --use-node
 python3 -m vld audit-ecosystem
 python3 -m vld run --suite std_sql --require-kova
@@ -69,6 +69,8 @@ python3 -m vld audit-ecosystem
 python3 -m vld evaluate-pilots --seed 42 --budget 20 --use-node
 python3 -m vld evaluate-kovasmith --seed 42 --sample-size 36 --use-node
 ```
+
+Keep the digest from `--receipt-record-out` in the trusted run environment or deliver it through an authenticated channel. The verifier uses that digest to bind the receipt's complete case set and metadata to the original run.
 
 VLD-S14 accepts a driver-tck v1.0 report produced with `tck run --protocol http --runner both --format json` at the catalog revision recorded in `suites/http_wire/driver_tck_catalog.v1.json`. The catalog contains all 27 upstream HTTP scenarios across L1, L2, Crosstalk, and Soak. Keep the TCK artifact directory available for soak evidence. The VLD-S14 report and receipt bind the ingested report's digest and coverage separately from the local wire-suite outcomes.
 
