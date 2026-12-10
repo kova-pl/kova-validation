@@ -3,43 +3,22 @@
 
 package main
 
-import std.bytes.{Bytes}
+import std.bytes.{Bytes, BytesErr}
 import std.collections.{Vec}
-import std.internal.rt.{ptr_load, ptr_store}
+import std.decimal.{Decimal, DecimalErr}
 import std.fmt.{fmt_i64}
 import std.fs.{OsFs}
 import std.math.{
-    Decimal,
-    MathErr,
     abs_f64,
     abs_i64,
-    ceil,
-    floor,
     gcd_i64,
     is_inf,
     is_nan,
     max_f64,
     min_f64,
-    sqrt,
     total_cmp_f64,
 }
 import std.os.{args, exit}
-
-fn f64_to_bits(v: f64) -> u64 {
-    let buf = Bytes.with_capacity(16) catch { return 0 }
-    defer buf.destroy()
-    let addr = builtin.bitcast[i64](builtin.addr(buf.as_mut_ptr()))
-    unsafe { ptr_store[f64](addr, 0, v) }
-    return unsafe { ptr_load[u64](addr, 0) }
-}
-
-fn bits_to_f64(b: u64) -> f64 {
-    let buf = Bytes.with_capacity(16) catch { return 0.0 }
-    defer buf.destroy()
-    let addr = builtin.bitcast[i64](builtin.addr(buf.as_mut_ptr()))
-    unsafe { ptr_store[u64](addr, 0, b) }
-    return unsafe { ptr_load[f64](addr, 0) }
-}
 
 fn write_err(fs: OsFs, err_file: String, msg: String) -> void {
     fs.write_all(err_file, msg) catch { return }
@@ -114,19 +93,33 @@ fn parse_i64_exact(s: String) -> Option[i64] {
     return Some(if neg { -acc } else { acc })
 }
 
-fn math_err_tag(e: MathErr) -> String {
+fn decimal_err_tag(e: DecimalErr) -> String {
     return match e {
-        MathErr.InvalidDecimal => "invalid_decimal",
-        MathErr.InvalidScale => "invalid_scale",
-        MathErr.Overflow => "integer_overflow",
+        DecimalErr.InvalidSyntax => "invalid_decimal",
+        DecimalErr.InvalidScale => "invalid_scale",
+        DecimalErr.Overflow => "integer_overflow",
+        _ => "unexpected_decimal_error",
     }
+}
+
+fn format_decimal(value: Decimal) -> Result[String, BytesErr] {
+    let text = value.to_str()
+    let bytes = try Bytes.with_capacity(text.len)
+    defer bytes.destroy()
+    let mut i = 0
+    while i < text.len {
+        try bytes.push_byte(text.bytes[i])
+        i += 1
+    }
+    let rendered = try bytes.to_str()
+    return Ok(rendered + "|" + fmt_i64(value.scale()))
 }
 
 fn norm_f64_out(v: f64) -> String {
     if is_nan(v) {
         return "NAN"
     }
-    return u64_hex(f64_to_bits(v))
+    return u64_hex(v.to_bits())
 }
 
 fn main() -> void {
@@ -148,14 +141,14 @@ fn main() -> void {
             exit(1)
             return
         }
-        let a = bits_to_f64(b1)
+        let a = f64.from_bits(b1)
         if subop == "total_cmp" {
             let Some(b2) = parse_u64_hex(arg2) else {
                 write_err(fs, err_file, "bad_f64_hex")
                 exit(1)
                 return
             }
-            let b = bits_to_f64(b2)
+            let b = f64.from_bits(b2)
             let cmp = total_cmp_f64(a, b)
             fs.write_all(out_file, fmt_i64(cmp)) catch { exit(1); return }
             exit(0)
@@ -167,7 +160,7 @@ fn main() -> void {
                 exit(1)
                 return
             }
-            let b = bits_to_f64(b2)
+            let b = f64.from_bits(b2)
             let r = if subop == "min" { min_f64(a, b) } else { max_f64(a, b) }
             fs.write_all(out_file, norm_f64_out(r)) catch { exit(1); return }
             exit(0)
@@ -179,17 +172,17 @@ fn main() -> void {
             return
         }
         if subop == "sqrt" {
-            fs.write_all(out_file, norm_f64_out(unsafe { sqrt(a) })) catch { exit(1); return }
+            fs.write_all(out_file, norm_f64_out(a.sqrt())) catch { exit(1); return }
             exit(0)
             return
         }
         if subop == "floor" {
-            fs.write_all(out_file, norm_f64_out(unsafe { floor(a) })) catch { exit(1); return }
+            fs.write_all(out_file, norm_f64_out(a.floor())) catch { exit(1); return }
             exit(0)
             return
         }
         if subop == "ceil" {
-            fs.write_all(out_file, norm_f64_out(unsafe { ceil(a) })) catch { exit(1); return }
+            fs.write_all(out_file, norm_f64_out(a.ceil())) catch { exit(1); return }
             exit(0)
             return
         }
@@ -202,34 +195,36 @@ fn main() -> void {
     }
 
     if op == "decimal" {
-        let d1 = Decimal.parse(arg1) catch e {
-            write_err(fs, err_file, math_err_tag(e))
+        let d1 = Decimal.from_str(arg1) catch e {
+            write_err(fs, err_file, decimal_err_tag(e))
             exit(1)
             return
         }
         if subop == "parse_fmt" {
-            fs.write_all(out_file, d1.format() + "|" + fmt_i64(d1.scale)) catch { exit(1); return }
+            let formatted = format_decimal(d1) catch { exit(2); return }
+            fs.write_all(out_file, formatted) catch { exit(2); return }
             exit(0)
             return
         }
-        let d2 = Decimal.parse(arg2) catch e {
-            write_err(fs, err_file, math_err_tag(e))
+        let d2 = Decimal.from_str(arg2) catch e {
+            write_err(fs, err_file, decimal_err_tag(e))
             exit(1)
             return
         }
         let res = if subop == "add" {
-            d1.add(d2)
+            d1.checked_add(d2)
         } else if subop == "sub" {
-            d1.sub(d2)
+            d1.checked_sub(d2)
         } else {
-            d1.mul(d2)
+            d1.checked_mul(d2)
         }
         let d_out = res catch e {
-            write_err(fs, err_file, math_err_tag(e))
+            write_err(fs, err_file, decimal_err_tag(e))
             exit(1)
             return
         }
-        fs.write_all(out_file, d_out.format() + "|" + fmt_i64(d_out.scale)) catch { exit(1); return }
+        let formatted = format_decimal(d_out) catch { exit(2); return }
+        fs.write_all(out_file, formatted) catch { exit(2); return }
         exit(0)
         return
     }

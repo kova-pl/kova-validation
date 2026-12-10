@@ -50,6 +50,9 @@ function totalCmpBits(b1, b2) {
   return (lt !== (s1 === 1n)) ? -1 : 1;
 }
 
+const DECIMAL_MAX = (1n << 96n) - 1n;
+const DECIMAL_MAX_SCALE = 28n;
+
 function parseDecimal(s) {
   if (s.length === 0) return { err: "invalid_decimal" };
   let idx = 0;
@@ -61,14 +64,14 @@ function parseDecimal(s) {
   const start = idx;
   let fracStart = -1;
   let val = 0n;
-  const limit = neg ? I64_MAX + 1n : I64_MAX;
   while (idx < s.length) {
     const ch = s.charCodeAt(idx);
     if (ch === 46 && fracStart === -1 && idx > start) {
       fracStart = idx + 1;
     } else if (ch >= 48 && ch <= 57) {
+      if (fracStart >= 0 && idx - fracStart >= DECIMAL_MAX_SCALE) return { err: "invalid_scale" };
       val = val * 10n + BigInt(ch - 48);
-      if (val > limit) return { err: "integer_overflow" };
+      if (val > DECIMAL_MAX) return { err: "integer_overflow" };
     } else {
       return { err: "invalid_decimal" };
     }
@@ -77,7 +80,6 @@ function parseDecimal(s) {
   if (s.length === start || fracStart === s.length) return { err: "invalid_decimal" };
   const scale = fracStart >= 0 ? BigInt(s.length - fracStart) : 0n;
   const scaled = neg ? -val : val;
-  if (scaled < I64_MIN || scaled > I64_MAX) return { err: "integer_overflow" };
   return { scaled, scale };
 }
 
@@ -91,6 +93,24 @@ function formatDecimal(scaled, scale) {
     return `${neg ? "-" : ""}${digits.slice(0, split)}.${digits.slice(split)}|${scale}`;
   }
   return `${neg ? "-" : ""}0.${"0".repeat(sc - digits.length)}${digits}|${scale}`;
+}
+
+function fitDecimal(scaled, scale) {
+  const neg = scaled < 0n;
+  const magnitude = neg ? -scaled : scaled;
+  for (let places = scale < DECIMAL_MAX_SCALE ? scale : DECIMAL_MAX_SCALE; places >= 0n; places--) {
+    const unit = 10n ** (scale - places);
+    const whole = magnitude / unit;
+    const twiceRemainder = 2n * (magnitude % unit);
+    const increment = twiceRemainder > unit || (twiceRemainder === unit && whole % 2n === 1n);
+    const nearest = whole + BigInt(increment);
+    if (nearest <= DECIMAL_MAX) return { result: formatDecimal(neg ? -nearest : nearest, places) };
+    const upper = (DECIMAL_MAX / 10n + 1n) * 10n;
+    if (places > 0n && 2n * magnitude < (DECIMAL_MAX + upper) * unit) {
+      return { result: formatDecimal(neg ? -DECIMAL_MAX : DECIMAL_MAX, places) };
+    }
+  }
+  return { err: "integer_overflow" };
 }
 
 function handleExec(payload) {
@@ -131,19 +151,12 @@ function handleExec(payload) {
     if (d2.err) return d2;
     if (subop === "add" || subop === "sub") {
       const sc = d1.scale > d2.scale ? d1.scale : d2.scale;
-      const sh1 = sc - d1.scale, sh2 = sc - d2.scale;
-      if ((d1.scaled !== 0n && sh1 > 19n) || (d2.scaled !== 0n && sh2 > 19n)) return { err: "integer_overflow" };
-      const lhs = d1.scaled === 0n ? 0n : d1.scaled * (10n ** sh1);
-      const rhs = d2.scaled === 0n ? 0n : d2.scaled * (10n ** sh2);
-      const comb = subop === "sub" ? lhs - rhs : lhs + rhs;
-      if (comb < I64_MIN || comb > I64_MAX) return { err: "integer_overflow" };
-      return { result: formatDecimal(comb, sc) };
+      const lhs = d1.scaled * 10n ** (sc - d1.scale);
+      const rhs = d2.scaled * 10n ** (sc - d2.scale);
+      return fitDecimal(subop === "sub" ? lhs - rhs : lhs + rhs, sc);
     }
     if (subop === "mul") {
-      if (d2.scale > I64_MAX - d1.scale) return { err: "integer_overflow" };
-      const prod = d1.scaled * d2.scaled;
-      if (prod < I64_MIN || prod > I64_MAX) return { err: "integer_overflow" };
-      return { result: formatDecimal(prod, d1.scale + d2.scale) };
+      return fitDecimal(d1.scaled * d2.scaled, d1.scale + d2.scale);
     }
   }
 

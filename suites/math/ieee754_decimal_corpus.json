@@ -80,12 +80,20 @@
     "expected": "reject"
   },
   {
-    "case_id": "decimal-reject-i64-scaled-overflow",
+    "case_id": "decimal-reject-96-bit-coefficient-overflow",
     "op": "decimal",
     "subop": "add",
-    "arg1": "9223372036854775807",
+    "arg1": "79228162514264337593543950335",
     "arg2": "1",
     "expected": "reject"
+  },
+  {
+    "case_id": "decimal-mul-round-half-even-at-scale-28",
+    "op": "decimal",
+    "subop": "mul",
+    "arg1": "0.0000000000000000000000000003",
+    "arg2": "0.5",
+    "expected": "ok"
   },
   {
     "case_id": "int-i64-min-abs-saturates-to-i64-max",

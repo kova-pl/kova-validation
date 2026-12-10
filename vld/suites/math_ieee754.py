@@ -34,6 +34,8 @@ from vld.worker import IsolatedWorkerClient
 MATH_CONTRACT_ID = "contract.math.ieee754_2019_decimal_i64.v1"
 _I64_MIN = -9223372036854775808
 _I64_MAX = 9223372036854775807
+_DECIMAL_MAX = (1 << 96) - 1
+_DECIMAL_MAX_SCALE = 28
 
 
 def _file_sha256(path: Path) -> str:
@@ -73,14 +75,15 @@ def _parse_kova_decimal(s: str) -> tuple[int, int] | str:
     start = i
     frac_start = -1
     val = 0
-    limit = _I64_MAX + 1 if neg else _I64_MAX
     while i < len(s):
         ch = ord(s[i])
         if ch == 46 and frac_start == -1 and i > start:
             frac_start = i + 1
         elif 48 <= ch <= 57:
+            if frac_start >= 0 and i - frac_start >= _DECIMAL_MAX_SCALE:
+                return "invalid_scale"
             val = val * 10 + (ch - 48)
-            if val > limit:
+            if val > _DECIMAL_MAX:
                 return "integer_overflow"
         else:
             return "invalid_decimal"
@@ -88,10 +91,7 @@ def _parse_kova_decimal(s: str) -> tuple[int, int] | str:
     if len(s) == start or frac_start == len(s):
         return "invalid_decimal"
     scale = (len(s) - frac_start) if frac_start >= 0 else 0
-    scaled = -val if neg else val
-    if scaled < _I64_MIN or scaled > _I64_MAX:
-        return "integer_overflow"
-    return scaled, scale
+    return (-val if neg else val), scale
 
 
 def _fmt_kova_decimal(scaled: int, scale: int) -> str:
@@ -104,6 +104,21 @@ def _fmt_kova_decimal(scaled: int, scale: int) -> str:
         sp = len(digits) - scale
         return f"{sign}{digits[:sp]}.{digits[sp:]}|{scale}"
     return f"{sign}0.{'0' * (scale - len(digits))}{digits}|{scale}"
+
+
+def _fit_decimal(scaled: int, scale: int) -> str | None:
+    magnitude = abs(scaled)
+    for places in range(min(scale, _DECIMAL_MAX_SCALE), -1, -1):
+        unit = 10 ** (scale - places)
+        whole, remainder = divmod(magnitude, unit)
+        nearest = whole + (2 * remainder > unit or (2 * remainder == unit and whole % 2 == 1))
+        if nearest <= _DECIMAL_MAX:
+            return _fmt_kova_decimal(-nearest if scaled < 0 else nearest, places)
+        # At the coefficient ceiling, compare the last fine value and the first coarser value.
+        upper = (_DECIMAL_MAX // 10 + 1) * 10
+        if places and 2 * magnitude < (_DECIMAL_MAX + upper) * unit:
+            return _fmt_kova_decimal(-_DECIMAL_MAX if scaled < 0 else _DECIMAL_MAX, places)
+    return None
 
 
 def eval_pure_math_oracle(raw_req: bytes) -> Observation:
@@ -178,21 +193,17 @@ def eval_pure_math_oracle(raw_req: bytes) -> Observation:
         s2, sc2 = d2
         if subop in ("add", "sub"):
             sc = max(sc1, sc2)
-            if (s1 != 0 and sc - sc1 > 19) or (s2 != 0 and sc - sc2 > 19):
-                return Observation("pure-python-ieee754-decimal-ref", "reject", error_category="integer_overflow")
-            lhs = 0 if s1 == 0 else s1 * (10 ** (sc - sc1))
-            rhs = 0 if s2 == 0 else s2 * (10 ** (sc - sc2))
-            comb = lhs - rhs if subop == "sub" else lhs + rhs
-            if comb < _I64_MIN or comb > _I64_MAX:
-                return Observation("pure-python-ieee754-decimal-ref", "reject", error_category="integer_overflow")
-            return Observation("pure-python-ieee754-decimal-ref", "ok", value={"result": _fmt_kova_decimal(comb, sc)})
-        if subop == "mul":
-            if sc2 > _I64_MAX - sc1:
-                return Observation("pure-python-ieee754-decimal-ref", "reject", error_category="integer_overflow")
-            prod = s1 * s2
-            if prod < _I64_MIN or prod > _I64_MAX:
-                return Observation("pure-python-ieee754-decimal-ref", "reject", error_category="integer_overflow")
-            return Observation("pure-python-ieee754-decimal-ref", "ok", value={"result": _fmt_kova_decimal(prod, sc1 + sc2)})
+            lhs = s1 * 10 ** (sc - sc1)
+            rhs = s2 * 10 ** (sc - sc2)
+            scaled = lhs - rhs if subop == "sub" else lhs + rhs
+        elif subop == "mul":
+            scaled, sc = s1 * s2, sc1 + sc2
+        else:
+            return Observation("pure-python-ieee754-decimal-ref", "reject", error_category="unknown_op")
+        fitted = _fit_decimal(scaled, sc)
+        if fitted is None:
+            return Observation("pure-python-ieee754-decimal-ref", "reject", error_category="integer_overflow")
+        return Observation("pure-python-ieee754-decimal-ref", "ok", value={"result": fitted})
 
     if op == "int":
         try:
@@ -228,13 +239,13 @@ def eval_python_math_mpdecimal_oracle(raw_req: bytes, *, fault_mode: str = "none
         if ref.outcome == "ok" and isinstance(ref.value, dict) and ref.value.get("result") == "8000000000000000":
             return Observation("python-decimal-exact-rational", "ok", value={"result": "0000000000000000"})
 
-    # Cross-verify Decimal arithmetic via CPython C `libmpdec` with 50-digit exact precision
+    # A product of two 96-bit coefficients fits in 58 decimal digits.
     if op == "decimal":
         ref_check = eval_pure_math_oracle(raw_req)
         if ref_check.outcome == "reject":
             return Observation("python-decimal-exact-rational", "reject", error_category=ref_check.error_category)
         with localcontext() as ctx:
-            ctx.prec = 50
+            ctx.prec = 60
             try:
                 mp1 = PyDecimal(arg1)
                 if subop == "parse_fmt":
@@ -246,11 +257,8 @@ def eval_python_math_mpdecimal_oracle(raw_req: bytes, *, fault_mode: str = "none
                 return Observation("python-decimal-exact-rational", "reject", error_category="invalid_decimal")
             tup = res_mp.as_tuple()
             scale = max(0, -int(tup.exponent))
-            fmt_str = f"{res_mp:.{scale}f}" if scale > 0 else f"{int(res_mp)}"
-            # Zero in Kova Decimal never carries a leading minus sign (`0 * -5 = 0.00`)
-            if res_mp == 0 and fmt_str.startswith("-"):
-                fmt_str = fmt_str[1:]
-            return Observation("python-decimal-exact-rational", "ok", value={"result": f"{fmt_str}|{scale}"})
+            fitted = _fit_decimal(int(res_mp.scaleb(scale)), scale)
+            return Observation("python-decimal-exact-rational", "ok", value={"result": fitted})
 
     ref = eval_pure_math_oracle(raw_req)
     return Observation(

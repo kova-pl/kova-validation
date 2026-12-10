@@ -176,11 +176,14 @@
     },
     {
       "package": "std.math",
+      "covered_subpackages": [
+        "std.decimal"
+      ],
       "tier": "p0",
       "ticket": "KOV-1093",
       "suite": "math_ieee754",
       "status": "active_p0",
-      "authoritative_spec": "IEEE 754-2019 Floating-Point Arithmetic & Kova Checked Integer Overflow Spec",
+      "authoritative_spec": "IEEE 754-2019, Kova checked integer semantics, and std.decimal fixed-point contract",
       "independent_oracles": [
         {
           "id": "python-decimal-exact-rational",
@@ -200,6 +203,8 @@
       "error_categories": [
         "ulp_exceeded",
         "signed_zero_mismatch",
+        "invalid_decimal",
+        "invalid_scale",
         "integer_overflow"
       ],
       "known_divergences": []
