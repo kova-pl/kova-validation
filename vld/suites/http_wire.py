@@ -13,6 +13,7 @@ from typing import Any
 
 from vld.comparator import ComparisonVerdict, Observation, arbitrate_oracles
 from vld.corpus import CorpusCAS
+from vld.driver_tck_evidence import has_runner_observation, load_driver_tck_catalog, verify_driver_tck_evidence
 from vld.generator import DecisionLog, GeneratedCase, SplitMix64
 from vld.oracle import (
     OracleDescriptor,
@@ -526,23 +527,11 @@ def evaluate_single_http_wire_case(
     return arbitrate_oracles(target_obs, refs, mode="typed_structural")
 
 
-def _has_kova_observation(scenario: dict[str, Any], artifacts_dir: Path) -> bool:
-    artifacts = scenario["artifacts"]
-    if {"keel_result", "keel_server_audit"}.intersection(artifacts):
-        return True
-    if scenario["tier"] != "soak" or "rss" not in artifacts:
-        return False
-    rss_path = (artifacts_dir / artifacts["rss"]).resolve()
-    if not rss_path.is_relative_to(artifacts_dir) or not rss_path.is_file():
-        return False
-    rss = json.loads(rss_path.read_bytes())
-    return any(sample.get("keel") for sample in rss["rss_kb_after"])
-
-
-def ingest_http_driver_tck_report(repo_root: Path, report_path: Path) -> dict[str, Any]:
+def ingest_http_driver_tck_report(
+    repo_root: Path, report_path: Path, record_path: Path | None = None,
+) -> dict[str, Any]:
     """Bind a driver-tck run to the HTTP catalog and preserve its observed coverage."""
-    catalog_path = repo_root / "suites" / "http_wire" / "driver_tck_catalog.v1.json"
-    catalog = json.loads(catalog_path.read_bytes())
+    catalog = load_driver_tck_catalog(repo_root)
     raw = report_path.read_bytes()
     doc = json.loads(raw)
     if not isinstance(doc, dict):
@@ -552,17 +541,16 @@ def ingest_http_driver_tck_report(repo_root: Path, report_path: Path) -> dict[st
     scenarios: dict[str, dict[str, Any]] = {}
     for scenario in doc["scenarios"]:
         case_id = scenario["scenario_id"]
-        if case_id in scenarios:
-            raise ValueError(f"duplicate driver-tck HTTP scenario: {case_id}")
         if scenario["protocol"] != "http" or expected.get(case_id) != scenario["tier"]:
             raise ValueError(f"scenario does not match the pinned HTTP catalog: {case_id}")
         scenarios[case_id] = scenario
 
-    artifacts_dir = (report_path.parent / doc["artifacts_dir"]).resolve()
+    evidence = verify_driver_tck_evidence(repo_root, report_path, record_path, doc, raw)
+    artifacts_dir = report_path.resolve().parent
     observed = {
         case_id for case_id, scenario in scenarios.items()
         if scenario["status"] != "skipped"
-        and _has_kova_observation(scenario, artifacts_dir)
+        and has_runner_observation(scenario, artifacts_dir, evidence["artifact_sha256"], "keel")
     }
     missing = sorted(expected.keys() - scenarios.keys())
     unobserved = sorted(scenarios.keys() - observed)
@@ -579,7 +567,8 @@ def ingest_http_driver_tck_report(repo_root: Path, report_path: Path) -> dict[st
         "catalog_repository": catalog["repository"],
         "catalog_revision": catalog["revision"],
         "catalog_scenarios": len(expected),
-        "report_sha256": hashlib.sha256(raw).hexdigest(),
+        "report_sha256": evidence["report_sha256"],
+        "evidence": evidence,
         "observed_kova_scenarios": len(observed),
         "missing_scenarios": missing,
         "unobserved_scenarios": unobserved,

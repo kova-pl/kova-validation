@@ -235,6 +235,12 @@ def cmd_run_or_fuzz(args: argparse.Namespace, *, mode: str) -> int:
     try:
         if mode == "fuzz" and args.budget <= 0:
             raise ValueError("--budget must be positive")
+        if (args.driver_tck_report or args.driver_tck_record or args.require_driver_tck) and args.suite != "http_wire":
+            raise ValueError("driver-tck options require vld run --suite http_wire")
+        if args.driver_tck_record and not args.driver_tck_report:
+            raise ValueError("--driver-tck-record requires --driver-tck-report")
+        if args.require_driver_tck and not (args.driver_tck_report and args.driver_tck_record):
+            raise ValueError("--require-driver-tck requires --driver-tck-report and --driver-tck-record")
         if args.receipt_record_out and (
             not args.receipt_out or args.receipt_record_out.resolve() == args.receipt_out.resolve()
         ):
@@ -251,9 +257,9 @@ def cmd_run_or_fuzz(args: argparse.Namespace, *, mode: str) -> int:
         )
         resolved_kova = Path(desc.binary_path) if desc.binary_path else kova_bin
         if args.driver_tck_report:
-            if args.suite != "http_wire" or mode != "corpus":
-                raise ValueError("--driver-tck-report requires vld run --suite http_wire")
-            driver_tck = ingest_http_driver_tck_report(REPO_ROOT, args.driver_tck_report)
+            driver_tck = ingest_http_driver_tck_report(REPO_ROOT, args.driver_tck_report, args.driver_tck_record)
+            if args.require_driver_tck and driver_tck["status"] != "complete":
+                raise ValueError("pinned HTTP driver-tck coverage is incomplete or failed")
         report = runner(
             REPO_ROOT,
             mode=mode,
@@ -967,8 +973,10 @@ def build_parser() -> argparse.ArgumentParser:
         p.add_argument("--receipt-record-out", type=Path, help="Write the receipt digest to a trusted run record")
         if mode == "corpus":
             p.add_argument("--driver-tck-report", type=Path, help="Ingest HTTP driver-tck results into VLD-S14")
+            p.add_argument("--driver-tck-record", type=Path, help="Trusted producer record for the HTTP run")
+            p.add_argument("--require-driver-tck", action="store_true", help="Require all pinned HTTP driver-tck scenarios")
         else:
-            p.set_defaults(driver_tck_report=None)
+            p.set_defaults(driver_tck_report=None, driver_tck_record=None, require_driver_tck=False)
         p.add_argument("--use-node", action="store_true")
         p.set_defaults(func=lambda a, m=mode: cmd_run_or_fuzz(a, mode=m))
 

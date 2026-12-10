@@ -71,9 +71,19 @@ def has_runner_observation(
     artifacts = scenario["artifacts"]
     if f"build/{runner}-runner" not in digests or f"build/{runner}.command.json" not in digests:
         return False
+    if scenario["tier"] == "soak":
+        rss = artifacts.get("rss")
+        if rss not in digests:
+            return False
+        samples = _read_observation(root, rss, digests).get("rss_kb_after")
+        return isinstance(samples, list) and len(samples) >= 2 and all(
+            isinstance(sample, dict) and isinstance(sample.get(runner), list) and sample[runner]
+            and all(type(size) is int and size > 0 for size in sample[runner])
+            for sample in samples
+        )
     result = artifacts.get(f"{runner}_result")
     if result in digests:
-        data = _json_object((root / result).read_bytes())
+        data = _read_observation(root, result, digests)
         if (
             data.get("schema_version") == "1.0"
             and data.get("runner") == runner
@@ -85,20 +95,17 @@ def has_runner_observation(
             return True
     audit = artifacts.get("keel_server_audit")
     if runner == "keel" and scenario["tier"] == "crosstalk" and audit in digests:
-        data = _json_object((root / audit).read_bytes())
+        data = _read_observation(root, audit, digests)
         if data.get("supported") is True and type(data.get("fd_after")) is int and data["fd_after"] >= 0:
             return True
-    rss = artifacts.get("rss")
-    if scenario["tier"] == "soak" and rss in digests:
-        data = _json_object((root / rss).read_bytes())
-        samples = data.get("rss_kb_after")
-        if isinstance(samples, list) and len(samples) >= 2:
-            return all(
-                isinstance(sample, dict) and isinstance(sample.get(runner), list) and sample[runner]
-                and all(type(size) is int and size > 0 for size in sample[runner])
-                for sample in samples
-            )
     return False
+
+
+def _read_observation(root: Path, value: str, digests: dict[str, str]) -> dict[str, Any]:
+    raw = (root / value).read_bytes()
+    if hashlib.sha256(raw).hexdigest() != digests[value]:
+        raise ValueError(f"driver-tck artifact changed during verification: {value}")
+    return _json_object(raw)
 
 
 def verify_driver_tck_evidence(
@@ -116,6 +123,8 @@ def verify_driver_tck_evidence(
         raise ValueError("invalid driver-tck run record schema")
     if record.get("repository") != catalog["repository"] or record.get("revision") != catalog["revision"]:
         raise ValueError("driver-tck producer revision does not match the pinned catalog")
+    if not re.fullmatch(r"[0-9a-f]{64}", str(record.get("compiler_sha256", ""))):
+        raise ValueError("invalid driver-tck producer compiler digest")
     match = _RUN_ID.fullmatch(doc["run_id"])
     if match is None or record.get("run_id") != doc["run_id"]:
         raise ValueError("invalid or mismatched driver-tck run ID")
