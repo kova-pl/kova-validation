@@ -177,9 +177,9 @@ jobs:
       - name: Run public std.web runtime differential suite
         if: ${{ !cancelled() && steps.kova.outcome == 'success' }}
         run: |
-          python3 -m vld run --require-kova --suite std_web --target kova-std-web --receipt-out /tmp/std-web-receipt.json --receipt-record-out /tmp/std-web-receipt.json.sha256
+          python3 -m vld run --require-kova --suite std_web --target sdk-std-web --receipt-out /tmp/std-web-receipt.json --receipt-record-out /tmp/std-web-receipt.json.sha256
           python3 -m vld verify-receipt --receipt /tmp/std-web-receipt.json --trusted-run-record /tmp/std-web-receipt.json.sha256
-          python3 -m vld fuzz --require-kova --suite std_web --target kova-std-web --seed 42 --budget 35
+          python3 -m vld fuzz --require-kova --suite std_web --target sdk-std-web --seed 42 --budget 35
 
       - name: Audit KovaSmith Program Model v1 & Support Matrix (VLD-C01)
         if: ${{ !cancelled() && steps.kova.outcome == 'success' }}
