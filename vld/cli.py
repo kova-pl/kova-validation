@@ -253,6 +253,7 @@ def cmd_run_or_fuzz(args: argparse.Namespace, *, mode: str) -> int:
             cache_namespace=iso_env["KOVA_CACHE_NAMESPACE"],
             case_verdicts=list(report.case_verdicts),
             failure_signatures=tuple(b.signature for b in report.failure_bundles),
+            platform_isolated_targets=report.platform_isolated_targets,
         )
         write_execution_receipt(receipt, Path(args.receipt_out))
 

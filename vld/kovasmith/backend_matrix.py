@@ -30,7 +30,7 @@ import subprocess
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from vld.kovasmith.emitter import (
     _emit_function,
@@ -60,12 +60,13 @@ NATIVE_BACKEND_MATRIX: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] 
 @dataclass(frozen=True)
 class BackendMatrixCellResult:
     program_id: str
-    verdict: str  # "match" | "mismatch" | "disputed" | "unsupported"
+    verdict: str  # match | mismatch | disputed | unsupported | inconclusive
     reference_observation: dict[str, Any]
     backend_observations: dict[str, dict[str, Any]]
     diverging_backends: tuple[str, ...]
     platform_isolated_targets: tuple[dict[str, str], ...]
     reason: str | None = None
+    oracles_used: tuple[str, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -76,6 +77,7 @@ class BackendMatrixCellResult:
             "diverging_backends": list(self.diverging_backends),
             "platform_isolated_targets": list(self.platform_isolated_targets),
             "reason": self.reason,
+            "oracles_used": list(self.oracles_used),
         }
 
 
@@ -323,6 +325,13 @@ def _norm_eval_dict(res: EvalResult) -> dict[str, Any]:
     return {"outcome": res.outcome, "trap": res.trap}
 
 
+def _observe_backend(run: Callable[[], EvalResult]) -> dict[str, Any]:
+    try:
+        return _norm_eval_dict(run())
+    except subprocess.TimeoutExpired as exc:
+        return {"outcome": "Timeout", "trap": "backend_timeout", "timeout_s": exc.timeout}
+
+
 def evaluate_program_across_backend_matrix(
     repo_root: Path,
     program: KSProgram,
@@ -333,7 +342,15 @@ def evaluate_program_across_backend_matrix(
 ) -> BackendMatrixCellResult:
     """Execute `program` across independent evaluators + all available Kova native/LLVM/Wasm backends."""
     has_node = bool(shutil.which("node"))
-    _, isolated_targets = probe_platform_availability(has_kova=(kova_binary is not None), has_node=has_node)
+    active, isolated_targets = probe_platform_availability(has_kova=(kova_binary is not None), has_node=has_node)
+    node_ref_id = "kovasmith-node-bigint-ref"
+    node_ref_available = has_node and (repo_root / "vld" / "workers" / "node_kovasmith_scalar_ref.mjs").is_file()
+    if use_node_oracle and not node_ref_available:
+        isolated_targets.append({
+            "target_id": node_ref_id,
+            "status": "platform_unavailable",
+            "reason": "node runtime unavailable" if not has_node else "Node reference worker unavailable",
+        })
 
     leg = audit_program_legality(program, repo_root=repo_root)
     if leg.status == "unsupported":
@@ -350,78 +367,86 @@ def evaluate_program_across_backend_matrix(
     # 1. Evaluate independent reference oracles first (so shared compiler bugs cannot hide behind consensus!)
     py_fault = "python_floor_div" if fault_mode == "reference_oracle_dispute" else "none"
     py_ref = _norm_eval_dict(evaluate_program(program, repo_root=repo_root, fault_mode=py_fault))
-    if use_node_oracle and has_node:
-        node_ref = _norm_eval_dict(evaluate_program_with_node_ref(repo_root, program))
-        if node_ref != py_ref:
-            return BackendMatrixCellResult(
-                program_id=program.program_id,
-                verdict="disputed",
-                reference_observation={"python_ref": py_ref, "node_ref": node_ref},
-                backend_observations={},
-                diverging_backends=(),
-                platform_isolated_targets=tuple(isolated_targets),
-                reason=f"reference_oracle_disagreement:{py_ref} vs {node_ref}",
-            )
+    oracles_used = ["kovasmith-python-scalar-ref"]
+    if kova_binary is None:
+        return BackendMatrixCellResult(
+            program_id=program.program_id,
+            verdict="inconclusive",
+            reference_observation=py_ref,
+            backend_observations={},
+            diverging_backends=(),
+            platform_isolated_targets=tuple(isolated_targets),
+            reason="kova compiler unavailable",
+            oracles_used=tuple(oracles_used),
+        )
+
+    incomplete: list[str] = []
+    if use_node_oracle and not node_ref_available:
+        incomplete.append("requested Node reference unavailable")
+    elif use_node_oracle:
+        oracles_used.append(node_ref_id)
+        try:
+            node_ref = _norm_eval_dict(evaluate_program_with_node_ref(repo_root, program))
+        except subprocess.TimeoutExpired:
+            incomplete.append("Node reference timeout")
+        else:
+            if node_ref != py_ref:
+                return BackendMatrixCellResult(
+                    program_id=program.program_id,
+                    verdict="disputed",
+                    reference_observation={"python_ref": py_ref, "node_ref": node_ref},
+                    backend_observations={},
+                    diverging_backends=(),
+                    platform_isolated_targets=tuple(isolated_targets),
+                    reason=f"reference_oracle_disagreement:{py_ref} vs {node_ref}",
+                    oracles_used=tuple(oracles_used),
+                )
 
     backend_obs: dict[str, dict[str, Any]] = {}
-    diverging: list[str] = []
-
-    if kova_binary is not None:
-        arch = detect_host_architecture()
-        for bid, flags, supported_archs in NATIVE_BACKEND_MATRIX:
-            if arch not in supported_archs:
-                continue
-            b_fault = "none"
-            if fault_mode == "llvm_o3_wrong_code" and bid == "llvm_o3":
-                b_fault = "wrong_code_flip_sign"
-            elif fault_mode == "all_kova_backends_shared_bug":
-                b_fault = "wrong_code_flip_sign"
-            bres = _norm_eval_dict(
-                compile_and_run_kova_program(kova_binary, program, backend_flags=flags, fault_mode=b_fault)
+    for bid, flags, _ in NATIVE_BACKEND_MATRIX:
+        if bid not in active:
+            continue
+        wrong_code = fault_mode == "all_kova_backends_shared_bug" or (
+            fault_mode == "llvm_o3_wrong_code" and bid == "llvm_o3"
+        )
+        backend_obs[bid] = _observe_backend(
+            lambda: compile_and_run_kova_program(
+                kova_binary, program, backend_flags=flags, fault_mode="wrong_code_flip_sign" if wrong_code else "none"
             )
-            backend_obs[bid] = bres
-            if bres != py_ref:
-                diverging.append(bid)
+        )
+    if "wasm32_v8" in active:
+        w_fault = fault_mode if fault_mode in ("all_kova_backends_shared_bug", "wasm32_wrong_code") else "none"
+        backend_obs["wasm32_v8"] = _observe_backend(
+            lambda: compile_and_run_wasm_program(kova_binary, program, fault_mode=w_fault)
+        )
 
-        if has_node:
-            w_fault = "all_kova_backends_shared_bug" if fault_mode == "all_kova_backends_shared_bug" else (
-                "wasm32_wrong_code" if fault_mode == "wasm32_wrong_code" else "none"
-            )
-            wres = _norm_eval_dict(compile_and_run_wasm_program(kova_binary, program, fault_mode=w_fault))
-            backend_obs["wasm32_v8"] = wres
-            if wres != py_ref:
-                diverging.append("wasm32_v8")
-    else:
-        # Offline fallback simulation of backend slots when Kova binary is absent
-        for bid in ("direct_o0", "llvm_o0", "llvm_o2", "llvm_o3", "wasm32_v8"):
-            sim_fault = "none"
-            if (fault_mode == "llvm_o3_wrong_code" and bid == "llvm_o3") or fault_mode == "all_kova_backends_shared_bug":
-                sim_fault = "silent_wrap_overflow"
-            sres = _norm_eval_dict(evaluate_program(program, repo_root=repo_root, fault_mode=sim_fault))
-            if (fault_mode == "llvm_o3_wrong_code" and bid == "llvm_o3") or fault_mode == "all_kova_backends_shared_bug":
-                sres = {"outcome": "Pass", "value": "__WRONG_CODE__"}
-            backend_obs[bid] = sres
-            if sres != py_ref:
-                diverging.append(bid)
+    oracles_used.extend(f"kova-{bid.replace('_', '-')}" for bid in backend_obs)
+    timed_out = [bid for bid, obs in backend_obs.items() if obs["outcome"] == "Timeout"]
+    if timed_out:
+        incomplete.append(f"backend timeout: {', '.join(timed_out)}")
+    if not backend_obs:
+        incomplete.append("no Kova backend available on this host")
+    diverging = [bid for bid, obs in backend_obs.items() if bid not in timed_out and obs != py_ref]
 
+    reason = None
+    verdict = "match"
     if diverging:
         all_same_wrong = len(diverging) == len(backend_obs) and len({json.dumps(v, sort_keys=True) for v in backend_obs.values()}) == 1
         tag = "shared_compiler_wrong_code_across_all_backends" if all_same_wrong else "backend_divergence"
-        return BackendMatrixCellResult(
-            program_id=program.program_id,
-            verdict="mismatch",
-            reference_observation=py_ref,
-            backend_observations=backend_obs,
-            diverging_backends=tuple(diverging),
-            platform_isolated_targets=tuple(isolated_targets),
-            reason=f"{tag}:diverging={diverging},ref={py_ref},got={backend_obs[diverging[0]]}",
-        )
+        verdict = "mismatch"
+        reason = f"{tag}:diverging={diverging},ref={py_ref},got={backend_obs[diverging[0]]}"
+    elif incomplete:
+        verdict = "inconclusive"
+    if incomplete:
+        reason = "; ".join(([reason] if reason else []) + incomplete)
 
     return BackendMatrixCellResult(
         program_id=program.program_id,
-        verdict="match",
+        verdict=verdict,
         reference_observation=py_ref,
         backend_observations=backend_obs,
-        diverging_backends=(),
+        diverging_backends=tuple(diverging),
         platform_isolated_targets=tuple(isolated_targets),
+        reason=reason,
+        oracles_used=tuple(oracles_used),
     )
