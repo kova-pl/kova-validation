@@ -7,6 +7,24 @@
   },
   "targets": [
     {
+      "package": "std.web",
+      "tier": "p1",
+      "ticket": "KOV-1424",
+      "suite": "std_web",
+      "status": "active_p1",
+      "authoritative_spec": "Kova Web Portable Profile v1 and the structured async Exit Protocol",
+      "independent_oracles": [
+        {
+          "id": "python-web-portable-model",
+          "underlying_impl": "cpython-integers-utf8-and-scope-model"
+        }
+      ],
+      "shared_impl_risk": "none",
+      "valid_input_domain": "SDK ES2022 runtime exports for checked i64 arithmetic, UTF-8, value isolation and structured async cleanup",
+      "error_categories": ["integer_overflow", "divide_by_zero", "bounds_out_of_range", "invalid_utf8_char_boundary"],
+      "known_divergences": []
+    },
+    {
       "package": "std.sql",
       "tier": "p1",
       "ticket": "KOV-1424",
@@ -544,9 +562,7 @@
     },
     {
       "repository": "kova-pl/ui",
-      "related_stdlib": [
-        "std.web"
-      ],
+      "related_stdlib": [],
       "ownership": "external_repo_tck_do_not_duplicate",
       "integration_ticket": "KOV-1108",
       "note": "GPU/UI rendering and web DOM/SSR tests remain in kova-pl/ui."

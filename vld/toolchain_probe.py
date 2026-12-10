@@ -17,6 +17,11 @@ VALID_BUILD_CHANNELS = frozenset(
 )
 
 
+def find_kova_sdk_root(binary: Path) -> Path | None:
+    """Find the SDK beside an installed bin directory or above a build directory."""
+    return next((root for root in binary.resolve().parents[:3] if (root / "std").is_dir()), None)
+
+
 def compute_sha256_file(path: Path) -> str:
     h = hashlib.sha256()
     with path.open("rb") as f:
