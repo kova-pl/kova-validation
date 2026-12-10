@@ -67,10 +67,14 @@ def compare_pair(
     allowed_differences: tuple[str, ...] = (),
     max_ulp: int = 0,
     allowed_outcomes: tuple[str, ...] = (),
+    compare_rejection_categories: bool = False,
 ) -> ComparisonVerdict:
     """Compare two oracle observations without silently dropping duplicate keys, error categories, or numeric precision."""
-    verdict = _compare_pair(left, right, mode=mode, allowed_differences=allowed_differences,
-                            max_ulp=max_ulp, allowed_outcomes=allowed_outcomes)
+    verdict = _compare_pair(
+        left, right, mode=mode, allowed_differences=allowed_differences,
+        max_ulp=max_ulp, allowed_outcomes=allowed_outcomes,
+        compare_rejection_categories=compare_rejection_categories,
+    )
     return replace(verdict, executed_on_target=left.executed_on_target)
 
 
@@ -82,6 +86,7 @@ def _compare_pair(
     allowed_differences: tuple[str, ...],
     max_ulp: int,
     allowed_outcomes: tuple[str, ...],
+    compare_rejection_categories: bool,
 ) -> ComparisonVerdict:
     canonical_mode = COMPARATOR_MODE_ALIASES.get(mode)
     if canonical_mode is None:
@@ -132,14 +137,16 @@ def _compare_pair(
         )
 
     if left.outcome != "ok":
-        if canonical_mode == "error_category":
-            if left.error_category != right.error_category:
-                return ComparisonVerdict(
-                    verdict="mismatch",
-                    outcome="reject",
-                    comparator_mode=mode,
-                    reason=f"error_category_mismatch:{left.error_category} vs {right.error_category}",
-                )
+        compare_categories = canonical_mode == "error_category" or (
+            compare_rejection_categories and left.outcome == "reject"
+        )
+        if compare_categories and left.error_category != right.error_category:
+            return ComparisonVerdict(
+                verdict="mismatch",
+                outcome="reject",
+                comparator_mode=mode,
+                reason=f"error_category_mismatch:{left.error_category} vs {right.error_category}",
+            )
         return ComparisonVerdict("match", "ok", mode)
 
     if (
@@ -240,6 +247,7 @@ def arbitrate_oracles(
     allowed_differences: tuple[str, ...] = (),
     max_ulp: int = 0,
     allowed_outcomes: tuple[str, ...] = (),
+    compare_rejection_categories: bool = False,
 ) -> ComparisonVerdict:
     """Arbitrate target observation against >= 1 reference oracles; flag oracle conflicts as disputed."""
     if not reference_observations:
@@ -256,6 +264,7 @@ def arbitrate_oracles(
                 allowed_differences=allowed_differences,
                 max_ulp=max_ulp,
                 allowed_outcomes=allowed_outcomes,
+                compare_rejection_categories=compare_rejection_categories,
             )
             if ref_cmp.verdict != "match":
                 return ComparisonVerdict(
@@ -273,6 +282,7 @@ def arbitrate_oracles(
         allowed_differences=allowed_differences,
         max_ulp=max_ulp,
         allowed_outcomes=allowed_outcomes,
+        compare_rejection_categories=compare_rejection_categories,
     )
 
 

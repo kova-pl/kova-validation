@@ -7,10 +7,13 @@ import shutil
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
+from vld.comparator import Observation
 from vld.oracle import resolve_kova_binary
 from vld.replay import compute_failure_signature, load_failure_bundle, write_failure_bundle
 from vld.suites.math_ieee754 import (
+    evaluate_single_math_case,
     generate_math_case,
     replay_math_failure_bundle,
     run_math_suite,
@@ -36,6 +39,21 @@ class TestS07MathIeee754(unittest.TestCase):
         c2 = generate_math_case(42, 9)
         self.assertEqual(c1.raw_bytes, c2.raw_bytes)
         self.assertEqual(c1.decision_log, c2.decision_log)
+
+    def test_decimal_overflow_rejects_invalid_syntax_category(self) -> None:
+        request = b"decimal\tadd\t79228162514264337593543950335\t1"
+        for category, expected in (("invalid_decimal", "mismatch"), ("integer_overflow", "match")):
+            with self.subTest(category=category), patch(
+                "vld.suites.math_ieee754.execute_json_worker",
+                return_value=Observation("kova-std-math", "reject", error_category=category),
+            ) as worker:
+                result = evaluate_single_math_case(
+                    request, target_client=worker, target_oracle_id="kova-std-math",
+                )
+            self.assertEqual(result.comparator_mode, "typed_structural")
+            self.assertEqual(result.verdict, expected)
+            if expected == "mismatch":
+                self.assertEqual(result.reason, "error_category_mismatch:invalid_decimal vs integer_overflow")
 
     def test_corpus_and_fuzz_pass_across_4_oracles(self) -> None:
         kova_bin = _find_optional_kova_bin()

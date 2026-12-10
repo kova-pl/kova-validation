@@ -417,7 +417,10 @@ def evaluate_single_math_case(
         node_obs = execute_json_worker(node_client, "node-v8-ieee754-math", raw_req)
         if node_obs.outcome != "infra_error":
             refs.append(node_obs)
-    return arbitrate_oracles(target_obs, refs, mode="typed_structural")
+    return arbitrate_oracles(
+        target_obs, refs, mode="typed_structural",
+        compare_rejection_categories=raw_req.startswith(b"decimal\t"),
+    )
 
 
 def run_math_suite(
