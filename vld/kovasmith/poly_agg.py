@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any, Callable, Sequence
 
 from vld.generator import DecisionLog, SplitMix64
-from vld.kovasmith.evaluator import EvalResult
+from vld.kovasmith.evaluator import EvalResult, _from_twos_complement_bits
 from vld.kovasmith.model import INT_TYPES, int_bounds
 
 KOVASMITH_POLY_AGG_SCHEMA = "kova.vld.kovasmith_poly_agg.v1"
@@ -124,8 +124,7 @@ class KSPolyAggProgram:
         )
 
 
-def audit_poly_agg_legality(prog: KSPolyAggProgram) -> tuple[bool, list[str]]:
-    """Static legality checker for `KSPolyAggProgram` independent of Kova's compiler frontend."""
+def _audit_poly_agg_structure(prog: KSPolyAggProgram) -> list[str]:
     errs: list[str] = []
     structs_by_name: dict[str, dict[str, Any]] = {}
     for cs in prog.c_structs:
@@ -186,7 +185,35 @@ def audit_poly_agg_legality(prog: KSPolyAggProgram) -> tuple[bool, list[str]]:
                 if not (lo <= int(mp[vk]) <= hi):
                     errs.append(f"monomorph pair val {mp[vk]} out of bounds for {ty}")
 
-    return len(errs) == 0, errs
+    return errs
+
+
+def audit_poly_agg_legality(prog: KSPolyAggProgram) -> tuple[bool, list[str]]:
+    """Check structure and all arithmetic executed by the emitted program."""
+    errs = _audit_poly_agg_structure(prog)
+    if not errs:
+        try:
+            _poly_agg_digest(prog, fault_mode="none")
+        except OverflowError as exc:
+            errs.append(str(exc))
+    return not errs, errs
+
+
+def _i64(value: int) -> int:
+    lo, hi = int_bounds("i64")
+    if not lo <= value <= hi:
+        raise OverflowError(f"{value} overflows i64")
+    return value
+
+
+def _as_i64(ty: str, value: Any) -> int:
+    if ty == "bool":
+        return int(bool(value))
+    if ty == "i64":
+        return _i64(int(value))
+    # The initializer narrows to its declared type. A u64 is then
+    # reinterpreted as signed when the emitter converts it back to i64.
+    return _from_twos_complement_bits(int(value), "i64" if ty == "u64" else ty)
 
 
 def evaluate_poly_agg_reference(
@@ -195,43 +222,50 @@ def evaluate_poly_agg_reference(
     fault_mode: str = "none",
 ) -> EvalResult:
     """Independent reference evaluator for `@repr(.c)` layout, generics, enum/match & trait dispatch."""
-    ok, errs = audit_poly_agg_legality(prog)
-    if not ok:
+    errs = _audit_poly_agg_structure(prog)
+    if errs:
         return EvalResult(outcome="CompileReject", return_type="String", trap=";".join(errs))
+    try:
+        digest = _poly_agg_digest(prog, fault_mode=fault_mode)
+    except OverflowError as exc:
+        return EvalResult(outcome="CompileReject", return_type="String", trap=str(exc))
+    return EvalResult(outcome="Pass", return_type="String", value_str=digest)
 
+
+def _poly_agg_digest(prog: KSPolyAggProgram, *, fault_mode: str) -> str:
     structs_by_name = {str(s["name"]): s for s in prog.c_structs}
     parts: list[str] = []
 
     # 1. `@repr(.c)` layout observable digest: `L:<sz>:<al>:<field_sum>`
     layout_acc = 0
     for sname in prog.layout_checks:
-        sz, al, _ = compute_c_abi_layout(
-            sname,
-            structs_by_name,
-            ignore_tail_padding_fault=(fault_mode == "wrong_layout_ignore_tail_pad"),
-        )
+        sz, al, _ = compute_c_abi_layout(sname, structs_by_name)
+        if fault_mode == "wrong_layout_ignore_tail_pad":
+            sz = _i64(sz - 1)
         sdef = structs_by_name[sname]
         fsum = 0
         for f in sdef["fields"]:
             fty = str(f["type"])
-            if fty == "bool":
-                fsum += 1 if f["sample_val"] else 0
-            elif fty in INT_TYPES:
-                fsum += int(f["sample_val"])
+            if fty == "bool" or fty in INT_TYPES:
+                fsum = _i64(fsum + _as_i64(fty, f["sample_val"]))
             elif fty in structs_by_name:
                 for nf in structs_by_name[fty]["fields"]:
-                    if str(nf["type"]) in INT_TYPES:
-                        fsum += int(nf["sample_val"])
+                    nfty = str(nf["type"])
+                    if nfty in INT_TYPES:
+                        fsum = _i64(fsum + _as_i64(nfty, nf["sample_val"]))
         parts.append(f"{sname}={sz}:{al}:{fsum}")
-        layout_acc += sz * 100 + al * 10 + fsum
+        layout_acc = _i64(layout_acc + _i64(sz * 100))
+        layout_acc = _i64(layout_acc + _i64(al * 10))
+        layout_acc = _i64(layout_acc + fsum)
 
     # 2. Monomorphized generic `PairBox[A, B]` + generic `fold_pair_box[A, B]`
     mono_acc = 0
     for mp in prog.monomorph_pairs:
-        va = int(mp["val_a"])
-        vb = int(mp["val_b"])
-        weight = int(mp.get("weight", 3))
-        mono_acc += va * weight + vb
+        va = _as_i64(str(mp["type_a"]), mp["val_a"])
+        vb = _as_i64(str(mp["type_b"]), mp["val_b"])
+        weight = _i64(int(mp.get("weight", 3)))
+        mono_acc = _i64(mono_acc + _i64(va * weight))
+        mono_acc = _i64(mono_acc + vb)
     parts.append(f"mono={mono_acc}")
 
     # 3. Algebraic payload `enum` + pattern `match`
@@ -240,20 +274,20 @@ def evaluate_poly_agg_reference(
     for einv in prog.enum_invocations:
         vname = str(einv["variant"])
         vspec = variants[vname]
-        args = [int(x) for x in einv.get("args", [])]
+        args = [_as_i64(ty, val) for ty, val in zip(vspec.get("payload_types", []), einv.get("args", []))]
         op = str(vspec["arm_op"])
-        bias = int(vspec.get("bias", 0))
+        bias = _i64(int(vspec.get("bias", 0)))
         if fault_mode == "wrong_match_arm_fallthrough":
             arm_val = 0
         elif op == "const":
             arm_val = bias
         elif op == "unary_scale":
-            arm_val = args[0] * bias
+            arm_val = _i64(args[0] * bias)
         elif op == "linear_comb":
-            arm_val = args[0] * bias + args[1]
+            arm_val = _i64(_i64(args[0] * bias) + args[1])
         else:
             raise ValueError(f"unknown arm_op {op!r}")
-        enum_acc += arm_val
+        enum_acc = _i64(enum_acc + arm_val)
     parts.append(f"enum={enum_acc}")
 
     # 4. Bounded generic `trait` dispatch (`T: KsScorable`)
@@ -261,21 +295,21 @@ def evaluate_poly_agg_reference(
     trait_acc = 0
     for tinv in prog.trait_invocations:
         impl = impls[str(tinv["struct_name"])]
-        x = int(tinv["x"])
-        y = int(tinv["y"])
-        mul_x = int(impl["mul_x"])
-        add_y = int(impl["add_y"])
-        bias = int(impl["bias"])
+        x = _i64(int(tinv["x"]))
+        y = _i64(int(tinv["y"]))
+        scale = _i64(int(tinv.get("repeat_scale", 1)))
         if fault_mode == "wrong_trait_dispatch_zero":
             score = 0
         else:
-            score = x * mul_x + y * add_y + bias
-        trait_acc += score * int(tinv.get("repeat_scale", 1))
+            x_term = _i64(x * _i64(int(impl["mul_x"])))
+            y_term = _i64(y * _i64(int(impl["add_y"])))
+            score = _i64(_i64(x_term + y_term) + _i64(int(impl["bias"])))
+        trait_acc = _i64(trait_acc + _i64(score * scale))
     parts.append(f"trait={trait_acc}")
 
-    total = layout_acc + mono_acc + enum_acc + trait_acc
+    total = _i64(_i64(_i64(layout_acc + mono_acc) + enum_acc) + trait_acc)
     parts.append(f"total={total}")
-    return EvalResult(outcome="Pass", return_type="String", value_str="|".join(parts))
+    return "|".join(parts)
 
 
 def _kova_int_lit(ty: str, val: Any) -> str:
@@ -487,6 +521,9 @@ def compile_and_run_poly_agg_kova(
     backend_flags: Sequence[str] = ("-O0",),
     fault_mode: str = "none",
 ) -> EvalResult:
+    ok, errs = audit_poly_agg_legality(prog)
+    if not ok:
+        return EvalResult(outcome="CompileReject", return_type="String", trap=";".join(errs))
     src = emit_poly_agg_kova(prog, fault_mode=fault_mode)
     kova_path = Path(kova_binary).resolve()
     st = kova_path.stat()

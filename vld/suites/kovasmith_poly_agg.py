@@ -68,22 +68,28 @@ def _eval_single(
     prog: KSPolyAggProgram,
     *,
     resolved_kova: Path | None,
+    simulate: bool = False,
     fault_mode: str = "none",
-) -> tuple[ComparisonVerdict, str]:
+) -> ComparisonVerdict:
+    if resolved_kova is None and not simulate:
+        return ComparisonVerdict("inconclusive", "unsupported", "typed_structural", "kova compiler unavailable")
+
     ref = evaluate_poly_agg_reference(prog, fault_mode="none")
+    if ref.outcome != "Pass":
+        return ComparisonVerdict("inconclusive", "unsupported", "typed_structural", ref.trap)
     ref_obs = Observation("kovasmith-poly-agg-ref", "ok", value={"digest": ref.value_str})
     if resolved_kova is not None:
         target_id = "kova-compiler-poly-agg"
         tres = compile_and_run_poly_agg_kova(resolved_kova, prog, fault_mode=fault_mode)
     else:
-        target_id = "kovasmith-poly-agg-fallback"
+        target_id = "kovasmith-poly-agg-simulated"
         tres = evaluate_poly_agg_reference(prog, fault_mode=fault_mode)
 
     if tres.outcome == "Pass":
         t_obs = Observation(target_id, "ok", value={"digest": tres.value_str})
     else:
         t_obs = Observation(target_id, "reject", error_category=tres.trap or tres.outcome)
-    return arbitrate_oracles(t_obs, [ref_obs], mode="typed_structural"), target_id
+    return arbitrate_oracles(t_obs, [ref_obs], mode="typed_structural")
 
 
 def run_kovasmith_poly_agg_suite(
@@ -97,12 +103,13 @@ def run_kovasmith_poly_agg_suite(
     fault_mode: str = "none",
     toolchain_digest: str | None = None,
     use_node_oracle: bool = False,
+    simulate: bool = False,
 ) -> PilotRunReport:
     del target, use_node_oracle
-    resolved_kova = resolve_kova_binary(kova_binary)
+    resolved_kova = None if simulate else resolve_kova_binary(kova_binary)
     reg = build_kovasmith_poly_agg_registry(repo_root, kova_binary=resolved_kova)
-    target_id = "kova-compiler-poly-agg" if resolved_kova is not None else "kovasmith-poly-agg-fallback"
-    oracles_used = (target_id, "kovasmith-poly-agg-ref")
+    target_id = "kovasmith-poly-agg-simulated" if simulate else "kova-compiler-poly-agg"
+    oracles_used = (target_id, "kovasmith-poly-agg-ref") if simulate or resolved_kova is not None else ()
 
     cases: list[tuple[str, KSPolyAggProgram, int | None, tuple[int, ...]]] = []
     if mode in ("corpus", "all"):
@@ -118,24 +125,27 @@ def run_kovasmith_poly_agg_suite(
 
     matched = 0
     mismatched = 0
+    inconclusive = 0
     bundles: list[FailureBundle] = []
     case_verdicts: list[tuple[str, str, str | None]] = []
 
     for cid, prog, cseed, dlog in cases:
-        verdict, _ = _eval_single(prog, resolved_kova=resolved_kova, fault_mode=fault_mode)
+        verdict = _eval_single(prog, resolved_kova=resolved_kova, simulate=simulate, fault_mode=fault_mode)
         case_verdicts.append((cid, verdict.verdict, verdict.reason))
         if verdict.verdict == "match":
             matched += 1
+        elif verdict.verdict == "inconclusive":
+            inconclusive += 1
         else:
             mismatched += 1
             prefix = (verdict.reason or "mismatch").split(":", 1)[0]
 
             def _pred(cand: KSPolyAggProgram, pfx: str = prefix) -> bool:
-                v, _ = _eval_single(cand, resolved_kova=resolved_kova, fault_mode=fault_mode)
+                v = _eval_single(cand, resolved_kova=resolved_kova, simulate=simulate, fault_mode=fault_mode)
                 return v.verdict == "mismatch" and (v.reason or "").split(":", 1)[0] == pfx
 
             shrunk = shrink_poly_agg_program(prog, _pred)
-            shrunk_v, _ = _eval_single(shrunk, resolved_kova=resolved_kova, fault_mode=fault_mode)
+            shrunk_v = _eval_single(shrunk, resolved_kova=resolved_kova, simulate=simulate, fault_mode=fault_mode)
             sig = compute_failure_signature("kovasmith_poly_agg", shrunk_v.verdict, shrunk_v.outcome, shrunk_v.reason or "")
             raw_bytes = json.dumps(shrunk.to_dict(), sort_keys=True, ensure_ascii=False).encode("utf-8")
             bundles.append(
@@ -166,7 +176,7 @@ def run_kovasmith_poly_agg_suite(
         matched=matched,
         mismatched=mismatched,
         disputed=0,
-        inconclusive=0,
+        inconclusive=inconclusive,
         oracles_used=oracles_used,
         failure_bundles=tuple(bundles),
         case_verdicts=tuple(case_verdicts),
@@ -180,9 +190,9 @@ def replay_kovasmith_poly_agg_failure_bundle(
     *,
     fault_mode: str = "none",
     kova_binary: Path | None = None,
+    simulate: bool = False,
 ) -> ComparisonVerdict:
     del repo_root
     prog = KSPolyAggProgram.from_dict(json.loads(bytes.fromhex(bundle.input_hex).decode("utf-8")))
-    resolved_kova = resolve_kova_binary(kova_binary) if "kova-compiler-poly-agg" in bundle.oracles else None
-    verdict, _ = _eval_single(prog, resolved_kova=resolved_kova, fault_mode=fault_mode)
-    return verdict
+    resolved_kova = None if simulate else resolve_kova_binary(kova_binary)
+    return _eval_single(prog, resolved_kova=resolved_kova, simulate=simulate, fault_mode=fault_mode)
