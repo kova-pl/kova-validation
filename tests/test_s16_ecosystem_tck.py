@@ -110,10 +110,10 @@ class TestS16EcosystemTck(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "driver-tck-run.json"
-            path.write_text(json.dumps(samples["failing_multi_layer_report"]), encoding="utf-8")
-            audit = audit_ecosystem_registry(REPO_ROOT, driver_tck_report_path=path)
-            self.assertEqual(audit["status"], "driver_tck_failed")
-            self.assertEqual(audit["driver_tck_interop"]["run_id"], fail_res["run_id"])
+            for sample in samples.values():
+                path.write_text(json.dumps(sample), encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "requires a trusted producer run record"):
+                    audit_ecosystem_registry(REPO_ROOT, driver_tck_report_path=path)
 
         # Tampered summary count or missing required failure fields must fail closed
         tampered = copy.deepcopy(samples["passing_report"])

@@ -8,6 +8,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from vld.driver_tck_evidence import verify_driver_tck_evidence
 from vld.suites.json_schema import SchemaEngineError, evaluate_draft2020_12_offline
 from vld.suites.time_semver import _before_upper, _parse_semver_range_intervals, parse_semver2
 
@@ -194,7 +195,11 @@ def ingest_driver_tck_report(
     scenarios = list(report_dict.get("scenarios", []))
     summary = report_dict["summary"]
     counts = {"passed": 0, "failed": 0, "skipped": 0}
+    scenario_ids = set()
     for sc in scenarios:
+        if sc["scenario_id"] in scenario_ids:
+            raise ValueError(f"duplicate driver-tck scenario: {sc['scenario_id']}")
+        scenario_ids.add(sc["scenario_id"])
         st = sc["status"]
         counts[st] = counts.get(st, 0) + 1
     if (
@@ -205,6 +210,8 @@ def ingest_driver_tck_report(
         raise ValueError(
             f"driver-tck summary mismatch: declared={summary}, observed={counts}"
         )
+    if (report_dict["exit_code"] == 0) and (counts["failed"] or report_dict.get("junit_error")):
+        raise ValueError("driver-tck exit code does not reflect the reported failures")
 
     attributed_failures: list[dict[str, Any]] = []
     owners_hit: dict[str, int] = {}
@@ -242,6 +249,7 @@ def audit_ecosystem_registry(
     manifest_path: Path | None = None,
     sdk_version: str = DEFAULT_PINNED_SDK_VERSION,
     driver_tck_report_path: Path | None = None,
+    driver_tck_record_path: Path | None = None,
 ) -> dict[str, Any]:
     """Audit ecosystem registry schema, public-SDK boundary, SemVer locks, and driver-tck report interop."""
     reg = load_ecosystem_registry(repo_root, manifest_path=manifest_path)
@@ -268,9 +276,13 @@ def audit_ecosystem_registry(
         raise ValueError(f"SDK version incompatibility: {incompatible}")
 
     interop: dict[str, Any] = {"status": "not_requested"}
+    if driver_tck_record_path is not None and driver_tck_report_path is None:
+        raise ValueError("--driver-tck-record requires --driver-tck-report")
     if driver_tck_report_path is not None:
-        raw_report = json.loads(driver_tck_report_path.read_text(encoding="utf-8"))
-        interop = ingest_driver_tck_report(repo_root, raw_report, registry_dict=reg)
+        raw = driver_tck_report_path.read_bytes()
+        doc = json.loads(raw)
+        interop = ingest_driver_tck_report(repo_root, doc, registry_dict=reg)
+        interop["evidence"] = verify_driver_tck_evidence(repo_root, driver_tck_report_path, driver_tck_record_path, doc, raw)
         interop["status"] = "ingested"
 
     return {

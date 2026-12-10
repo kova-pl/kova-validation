@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import argparse
 import json
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 from typing import Sequence
 
 from vld.comparator import Observation, arbitrate_oracles
+from vld.driver_tck_evidence import run_pinned_driver_tck
 from vld.oracle import build_default_json_registry, eval_pure_rfc8259, execute_json_worker
 from vld.receipt import (
     build_execution_receipt,
@@ -862,12 +865,27 @@ def cmd_audit_ecosystem(args: argparse.Namespace) -> int:
             manifest_path=Path(args.manifest),
             sdk_version=args.sdk_version,
             driver_tck_report_path=args.driver_tck_report,
+            driver_tck_record_path=args.driver_tck_record,
         )
     except Exception as exc:
         print(json.dumps({"status": "error", "error": str(exc)}, indent=2, ensure_ascii=False))
         return 1
     print(json.dumps(summary, indent=2, ensure_ascii=False))
     return 0 if summary["status"] == "ok" else 1
+
+
+def cmd_run_driver_tck(args: argparse.Namespace) -> int:
+    try:
+        compiler = args.toolchain or shutil.which("kova")
+        if compiler is None:
+            raise FileNotFoundError("Kova compiler required for driver-tck")
+        return run_pinned_driver_tck(
+            REPO_ROOT, checkout=args.checkout, run_dir=args.run_dir, record_path=args.record_out,
+            compiler=Path(compiler), protocol=args.protocol, driver_target=args.driver_target,
+        )
+    except (OSError, ValueError, RuntimeError, KeyError, subprocess.SubprocessError) as exc:
+        print(json.dumps({"status": "error", "error": str(exc)}, indent=2))
+        return 1
 
 
 def cmd_audit_kovasmith(args: argparse.Namespace) -> int:
@@ -987,7 +1005,17 @@ def build_parser() -> argparse.ArgumentParser:
     p_eco.add_argument("--manifest", default=str(REPO_ROOT / "manifests" / "ecosystem_suite_registry.v1.json"))
     p_eco.add_argument("--sdk-version", default=DEFAULT_PINNED_SDK_VERSION)
     p_eco.add_argument("--driver-tck-report", type=Path, help="Ingest a report from an external TCK run")
+    p_eco.add_argument("--driver-tck-record", type=Path, help="Trusted producer record for the external run")
     p_eco.set_defaults(func=cmd_audit_ecosystem)
+
+    p_tck = sub.add_parser("run-driver-tck", help="Run the pinned driver TCK and capture its producer record")
+    p_tck.add_argument("--checkout", type=Path, required=True)
+    p_tck.add_argument("--run-dir", type=Path, required=True)
+    p_tck.add_argument("--record-out", type=Path, required=True)
+    p_tck.add_argument("--toolchain", type=Path)
+    p_tck.add_argument("--protocol", default="http")
+    p_tck.add_argument("--driver-target", default="keel-x")
+    p_tck.set_defaults(func=cmd_run_driver_tck)
 
     p_ks = sub.add_parser(
         "audit-kovasmith",
