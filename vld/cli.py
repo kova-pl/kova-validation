@@ -45,7 +45,7 @@ from vld.suites.compress_pilot import (
 )
 from vld.suites.json_pilot import PilotRunReport, replay_json_failure_bundle, run_json_pilot
 from vld.suites.std_sql import SQL_SUITE
-from vld.suites.std_web import WEB_SUITE
+from vld.suites.std_web import SDK_TARGET, WEB_RUNTIME_SUITE, WEB_SUITE, resolve_web_sdk
 from vld.suites.regex_linear import (
     build_regex_registry,
     eval_python_regex_oracle,
@@ -231,10 +231,13 @@ def cmd_run_or_fuzz(args: argparse.Namespace, *, mode: str) -> int:
 
     runner, kova_target = suite
     require_kova = args.require_kova or args.target.startswith("kova-")
+    sdk_only = args.suite == "std_web" and not require_kova
     driver_tck = None
     try:
         if mode == "fuzz" and args.budget <= 0:
             raise ValueError("--budget must be positive")
+        if args.sdk_root is not None and not sdk_only:
+            raise ValueError("--sdk-root requires a std.web SDK-runtime-only run")
         if (args.driver_tck_report or args.driver_tck_record or args.require_driver_tck) and args.suite != "http_wire":
             raise ValueError("driver-tck options require vld run --suite http_wire")
         if args.driver_tck_record and not args.driver_tck_report:
@@ -249,11 +252,16 @@ def cmd_run_or_fuzz(args: argparse.Namespace, *, mode: str) -> int:
             raise ValueError(f"{args.suite} requires Kova target {kova_target}")
         requested_target = kova_target if require_kova else args.target
         kova_bin = Path(args.toolchain) if args.toolchain else None
+        runner_options = {}
+        if sdk_only:
+            runner = WEB_RUNTIME_SUITE.run
+            runner_options["target_location"] = args.sdk_root or resolve_web_sdk(kova_bin)
         desc, _ = resolve_build_descriptor(
             channel=args.channel,
             kova_binary=kova_bin,
             repo_root=REPO_ROOT,
             require_binary=require_kova,
+            probe_binary=not sdk_only,
         )
         resolved_kova = Path(desc.binary_path) if desc.binary_path else kova_bin
         if args.driver_tck_report:
@@ -270,8 +278,9 @@ def cmd_run_or_fuzz(args: argparse.Namespace, *, mode: str) -> int:
             fault_mode=args.fault_mode,
             toolchain_digest=desc.digest,
             use_node_oracle=args.use_node,
+            **runner_options,
         )
-    except (OSError, ValueError, RuntimeError, KeyError, EOFError, ProtocolError) as exc:
+    except (OSError, ValueError, RuntimeError, KeyError, EOFError, ProtocolError, subprocess.SubprocessError) as exc:
         result = {"status": "error", "error": str(exc)}
         if driver_tck is not None:
             result["driver_tck"] = driver_tck
@@ -279,7 +288,11 @@ def cmd_run_or_fuzz(args: argparse.Namespace, *, mode: str) -> int:
         return 1
 
     used_kova = report.target_oracle.startswith("kova-") and desc.digest is not None
-    target_build = report.oracle_lock_manifest.get("oracles", {}).get(report.target_oracle, {}).get("build")
+    target_lock = report.oracle_lock_manifest.get("oracles", {}).get(report.target_oracle, {})
+    target_build = target_lock.get("build")
+    target_runtime = target_lock.get("runtime")
+    if args.suite == "std_web" and require_kova:
+        used_kova = used_kova and bool(target_build and target_build.get("artifact_sha256"))
     if target_build is not None and target_build["compiler_sha256"] != desc.digest:
         print(json.dumps({"status": "error", "error": "Kova build compiler digest differs from the resolved toolchain"}, indent=2))
         return 1
@@ -322,6 +335,7 @@ def cmd_run_or_fuzz(args: argparse.Namespace, *, mode: str) -> int:
             platform_isolated_targets=report.platform_isolated_targets,
             driver_tck=driver_tck,
             target_build=target_build,
+            target_runtime=target_runtime,
         )
         try:
             write_execution_receipt(receipt, args.receipt_out)
@@ -789,7 +803,7 @@ def cmd_replay(args: argparse.Namespace) -> int:
     replayers = {
         "json_pilot": replay_json_failure_bundle,
         "std_sql": SQL_SUITE.replay,
-        "std_web": WEB_SUITE.replay,
+        "std_web": WEB_RUNTIME_SUITE.replay if SDK_TARGET in bundle.oracles else WEB_SUITE.replay,
         "collections_pilot": replay_collections_failure_bundle,
         "compress_pilot": replay_compress_failure_bundle,
         "bytes_encoding_hash": replay_bytes_failure_bundle,
@@ -964,6 +978,7 @@ def build_parser() -> argparse.ArgumentParser:
         p.add_argument("--workers", type=int, default=1)
         p.add_argument("--channel", default="nightly")
         p.add_argument("--toolchain", default=None)
+        p.add_argument("--sdk-root", type=Path, help="SDK root for a std.web runtime-only run")
         p.add_argument("--require-kova", action="store_true", help="Fail unless the suite executes a Kova target")
         p.add_argument("--seed", type=int, default=42)
         p.add_argument("--budget", type=int, default=50)

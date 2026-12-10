@@ -43,12 +43,13 @@ class BlackBoxSuite:
         self, repo_root: Path, *, mode: str = "corpus", target: str = "auto",
         kova_binary: Path | None = None, seed: int = 42, budget: int = 50,
         fault_mode: str = "none", toolchain_digest: str | None = None, use_node_oracle: bool = False,
+        target_location: Path | None = None,
     ) -> PilotRunReport:
         if target not in ("auto", self.target_id):
             raise ValueError(f"unsupported target for {self.name}: {target}")
         if fault_mode != "none":
             raise ValueError(f"unsupported fault mode for {self.name}: {fault_mode}")
-        compiler = self._compiler(kova_binary)
+        location = target_location or self._compiler(kova_binary)
         cases = []
         if mode in ("corpus", "all"):
             cases.extend(
@@ -64,7 +65,7 @@ class BlackBoxSuite:
         failures = []
         counts: Counter[str] = Counter()
         oracles = (self.target_id, self.oracle_id)
-        with self.target_context(compiler) as (observe_target, locks):
+        with self.target_context(location) as (observe_target, locks):
             for case_id, raw, case_seed, decisions in cases:
                 verdict = self._compare(observe_target, json.loads(raw))
                 reason = verdict.reason or ""

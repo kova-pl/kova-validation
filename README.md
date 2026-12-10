@@ -60,6 +60,7 @@ python3 -m vld fuzz --suite collections_pilot --seed 42 --budget 50 --use-node
 python3 -m vld audit-ecosystem
 python3 -m vld run --suite std_sql --require-kova
 python3 -m vld run --suite std_web --require-kova
+python3 -m vld run --suite std_web --target sdk-std-web --sdk-root /path/to/kova-sdk
 python3 -m vld run-driver-tck --checkout /path/to/driver-tck --toolchain /path/to/driver-sdk/bin/keelc --run-dir /tmp/http-tck --record-out /tmp/http-tck-run.json
 python3 -m vld run --suite http_wire --require-kova --require-driver-tck --driver-tck-report /tmp/http-tck/report.json --driver-tck-record /tmp/http-tck-run.json
 
@@ -72,6 +73,8 @@ python3 -m vld evaluate-kovasmith --seed 42 --sample-size 36 --use-node
 ```
 
 Keep the digest from `--receipt-record-out` in the trusted run environment or deliver it through an authenticated channel. The verifier uses that digest to bind the receipt's complete case set and metadata to the original run.
+
+The `std_web` corpus executes the SDK modules under Node. With `--require-kova`, the suite also compiles and executes a WebAssembly i64 probe and records that artifact's digest. SDK-runtime-only receipts bind the Node executable and SDK module digests.
 
 VLD-S14 gates all 27 upstream HTTP scenarios across L1, L2, Crosstalk, and Soak. Use `run-driver-tck` with the checkout pinned in `suites/http_wire/driver_tck_catalog.v1.json` and the compiler and SDK supported by that revision. Keep the report and its referenced artifacts together, and retain the producer record in the trusted run environment. Both VLD-S14 and `audit-ecosystem` accept the report with `--driver-tck-record`. The VLD-S14 receipt includes the report and artifact digests.
 

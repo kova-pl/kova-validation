@@ -19,7 +19,9 @@ VALID_BUILD_CHANNELS = frozenset(
 
 def find_kova_sdk_root(binary: Path) -> Path | None:
     """Find the SDK beside an installed bin directory or above a build directory."""
-    return next((root for root in binary.resolve().parents[:3] if (root / "std").is_dir()), None)
+    resolved = binary.resolve()
+    candidates = (*resolved.parents[:3], resolved.parent.parent / "share" / "kova")
+    return next((root for root in candidates if (root / "std").is_dir()), None)
 
 
 def compute_sha256_file(path: Path) -> str:
@@ -126,6 +128,7 @@ def resolve_build_descriptor(
     expected_digest: str | None = None,
     repo_root: Path | None = None,
     require_binary: bool = False,
+    probe_binary: bool = True,
 ) -> tuple[BuildDescriptor, dict[str, str]]:
     """Resolve a live or offline Kova build descriptor with fail-closed digest checking and explicit skip reasons."""
     if channel not in VALID_BUILD_CHANNELS:
@@ -141,8 +144,8 @@ def resolve_build_descriptor(
     }
     validation_sha = _detect_git_sha(repo_root or Path.cwd())
 
-    resolved_bin: Path | None = kova_binary
-    if resolved_bin is None:
+    resolved_bin: Path | None = kova_binary if probe_binary else None
+    if resolved_bin is None and probe_binary:
         found = shutil.which("kova")
         if found:
             resolved_bin = Path(found)
