@@ -177,3 +177,9 @@ jobs:
           python3 -m vld run --suite kovasmith_build_cas --receipt-out /tmp/kovasmith-cas-receipt.json
           python3 -m vld verify-receipt --receipt /tmp/kovasmith-cas-receipt.json
           python3 -m vld fuzz --suite kovasmith_build_cas --seed 42 --budget 1
+
+      - name: Run KovaSmith Historical Migration & Public Toolchain Interface Suite (VLD-C10)
+        run: |
+          python3 -m vld run --suite kovasmith_toolchain_compat --receipt-out /tmp/kovasmith-compat-receipt.json
+          python3 -m vld verify-receipt --receipt /tmp/kovasmith-compat-receipt.json
+          python3 -m vld fuzz --suite kovasmith_toolchain_compat --seed 42 --budget 1
