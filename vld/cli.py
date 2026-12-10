@@ -98,10 +98,6 @@ from vld.suites.cache_io_fs import (
 from vld.suites.ecosystem_tck import (
     DEFAULT_PINNED_SDK_VERSION,
     audit_ecosystem_registry,
-    build_ecosystem_tck_registry,
-    eval_pure_eco_sql_oracle,
-    replay_ecosystem_tck_failure_bundle,
-    run_ecosystem_tck_suite,
 )
 from vld.toolchain_probe import (
     build_isolated_execution_env,
@@ -210,7 +206,6 @@ def cmd_run_or_fuzz(args: argparse.Namespace, *, mode: str) -> int:
         "json_schema": run_json_schema_suite,
         "http_wire": run_http_wire_suite,
         "cache_io_fs": run_cache_io_fs_suite,
-        "ecosystem_tck": run_ecosystem_tck_suite,
         "kovasmith_scalar": run_kovasmith_scalar_suite,
         "kovasmith_negative": run_kovasmith_negative_suite,
         "kovasmith_poly_agg": run_kovasmith_poly_agg_suite,
@@ -679,33 +674,6 @@ def cmd_compare(args: argparse.Namespace) -> int:
             client.close()
         verdict = arbitrate_oracles(target_obs, refs, mode="trace_equivalence")
         ref_ids = [r.oracle_id for r in refs]
-    elif args.suite == "ecosystem_tck":
-        reg = build_ecosystem_tck_registry(REPO_ROOT, kova_binary=resolved_kova)
-        target_id = (
-            ("kova-eco-sql-pilot" if reg.has("kova-eco-sql-pilot") else "python-sqlite3-sql-worker")
-            if args.target == "auto"
-            else args.target
-        )
-        target_desc = reg.get(target_id)
-        assert target_desc.command is not None
-        ref_obs = eval_pure_eco_sql_oracle(raw)
-        refs = [ref_obs]
-        if args.inject_oracle_conflict:
-            refs.append(
-                Observation(
-                    oracle_id="mock-conflicting-oracle",
-                    outcome="reject" if ref_obs.outcome == "ok" else "ok",
-                    value="__CONFLICT__",
-                    error_category="synthetic_conflict",
-                )
-            )
-        client = IsolatedWorkerClient(target_desc.command, mode="batch", timeout_s=3.0, startup_timeout_s=60.0)
-        try:
-            target_obs = execute_json_worker(client, target_id, raw)
-        finally:
-            client.close()
-        verdict = arbitrate_oracles(target_obs, refs, mode="typed_structural")
-        ref_ids = [r.oracle_id for r in refs]
     elif args.suite == "compress_pilot":
         reg = build_compress_registry(REPO_ROOT, kova_binary=resolved_kova)
         target_id = (
@@ -775,7 +743,6 @@ def cmd_replay(args: argparse.Namespace) -> int:
         "json_schema": replay_json_schema_failure_bundle,
         "http_wire": replay_http_wire_failure_bundle,
         "cache_io_fs": replay_cache_io_fs_failure_bundle,
-        "ecosystem_tck": replay_ecosystem_tck_failure_bundle,
         "kovasmith_scalar": replay_kovasmith_scalar_failure_bundle,
         "kovasmith_negative": replay_kovasmith_negative_failure_bundle,
         "kovasmith_poly_agg": replay_kovasmith_poly_agg_failure_bundle,
@@ -835,12 +802,13 @@ def cmd_audit_ecosystem(args: argparse.Namespace) -> int:
             REPO_ROOT,
             manifest_path=Path(args.manifest),
             sdk_version=args.sdk_version,
+            driver_tck_report_path=args.driver_tck_report,
         )
     except Exception as exc:
         print(json.dumps({"status": "error", "error": str(exc)}, indent=2, ensure_ascii=False))
         return 1
     print(json.dumps(summary, indent=2, ensure_ascii=False))
-    return 0
+    return 0 if summary["status"] == "ok" else 1
 
 
 def cmd_audit_kovasmith(args: argparse.Namespace) -> int:
@@ -950,6 +918,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_eco.add_argument("--manifest", default=str(REPO_ROOT / "manifests" / "ecosystem_suite_registry.v1.json"))
     p_eco.add_argument("--sdk-version", default=DEFAULT_PINNED_SDK_VERSION)
+    p_eco.add_argument("--driver-tck-report", type=Path, help="Ingest a report from an external TCK run")
     p_eco.set_defaults(func=cmd_audit_ecosystem)
 
     p_ks = sub.add_parser(

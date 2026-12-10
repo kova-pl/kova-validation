@@ -12,14 +12,14 @@
   },
   "suites": [
     {
-      "suite_id": "eco.kova_data.sql_wire_pilot",
+      "suite_id": "eco.kova_data.driver_conformance",
       "repository": "kova-pl/data",
       "pinned_commit_sha": "c2590090e86cc3b6abc276505575f994afc2875a",
       "artifact_version": "0.4.0",
       "adapter_version": "1.0.0",
-      "contract_version": "contract.eco.kova_data.sql_quote_bind.v1",
+      "contract_version": "contract.eco.kova_data.delegated_tck.v1",
       "kova_sdk_range": "^0.4.5",
-      "execution_mode": "optional_adapter",
+      "execution_mode": "delegated_owner_repo",
       "status": "active",
       "owned_packages": [
         "x.sql",

@@ -27,7 +27,7 @@ Independent black-box semantic conformance, differential fuzzing, held-out anti-
   - `json_schema` (`VLD-S13`): 4-oracle offline JSON Schema Draft 2020-12 validator, keyword support matrix (`suites/json_schema/keyword_support_matrix.v1.json`), local `SchemaRegistry` `$ref` resolution, and fail-closed unknown dialect/vocabulary rejection suite.
   - `http_wire` (`VLD-S14`): 4-oracle RFC 9112 HTTP/1.1 wire framing, request-smuggling rejection (`CL.TE`, duplicate `Content-Length`/`Host`, bare LF), arbitrary chunk-partition equivalence, and WHATWG SSE event-stream suite (including Node C `llhttp` loopback).
   - `cache_io_fs` (`VLD-S15`): 4-oracle virtual-clock LRU-TTL `std.cache.Cache`, `std.io` (`MemoryReader`, `LimitedReader`, `MemoryWriter`), and sandboxed `std.fs.OsFs` (`LimitExceeded` & path-traversal confinement) state-machine suite with step-level trace `ddmin`.
-  - `ecosystem_tck` (`VLD-S16`): Ecosystem repository registration manifest (`manifests/ecosystem_suite_registry.v1.json`), public-SDK-only boundary audit, register/revoke lifecycle & SemVer SDK locks, non-duplicative `kova-pl/driver-tck` v1.0 report ingestion & regression owner attribution, and 4-oracle SQL lexical quoting & positional binding pilot (`eco.kova_data.sql_wire_pilot`).
+  - `audit-ecosystem` (`VLD-S16`): Ecosystem registration and SDK compatibility, public SDK boundary audit, and optional driver-tck report ingestion with regression owner attribution.
 - **KovaSmith Type-Directed Program Generation & Compiler Differential Testing (`[P-KOV-121]` `VLD-C01`..`VLD-C04`)**:
   - `vld/kovasmith/model.py` (`VLD-C01`): Frontend-independent algebraic Program Model (`schemas/kovasmith_program_model.v1.schema.json`), Kova 0.4.5 capability & trap support matrix (`manifests/kovasmith_support_matrix.v1.json`), static legality/ownership/effect auditor (`vld audit-kovasmith`), and reference-evaluator defect self-tests.
   - `vld/kovasmith/evaluator.py` (`VLD-C02`): Clean-room fixed-width scalar reference interpreter (`i8..i64`, `u8..u64`, `bool`, IEEE-754 `f64`, truncation-toward-zero `/` & `%`, checked overflow/div-zero/shift/narrow traps, short-circuit logic, `@unique` linear tokens, and loop/call fuel) cross-checked against Node.js `BigInt` (`vld/workers/node_kovasmith_scalar_ref.mjs`).
@@ -55,7 +55,7 @@ python3 -m vld validate-fixtures
 python3 -m vld run --suite json_pilot --use-node --receipt-out /tmp/json-receipt.json
 python3 -m vld verify-receipt --receipt /tmp/json-receipt.json
 python3 -m vld fuzz --suite collections_pilot --seed 42 --budget 50 --use-node
-python3 -m vld run --suite ecosystem_tck --use-node
+python3 -m vld audit-ecosystem
 
 # Single-input comparison, FailureBundle replay, SDK/ecosystem audits & 3-pilot mutation evaluation
 python3 -m vld compare --suite json_pilot --input '{"a": 1}'
