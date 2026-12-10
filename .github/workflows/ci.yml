@@ -299,7 +299,7 @@ jobs:
             cmake --preset linux-x64-release \
               -DLLVM_DIR=/usr/lib/llvm-23/lib/cmake/llvm \
               -DLLD_DIR=/usr/lib/llvm-23/lib/cmake/llvm
-            cmake --build --preset linux-x64-release --target keelc
+            cmake --build --preset linux-x64-release --target keelc keel-obsd keel_rt_obs_stub
             cmake --install build/linux-x64-release --prefix "$RUNNER_TEMP/driver-sdk"
           } >"$log" 2>&1
       - name: Produce the report and trusted run record
