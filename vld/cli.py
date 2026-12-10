@@ -111,6 +111,7 @@ from vld.toolchain_probe import (
 from vld.pilot_eval import evaluate_three_pilots
 from vld.kovasmith.model import audit_kovasmith_model_and_matrix
 from vld.suites.kovasmith_negative import replay_kovasmith_negative_failure_bundle, run_kovasmith_negative_suite
+from vld.suites.kovasmith_poly_agg import replay_kovasmith_poly_agg_failure_bundle, run_kovasmith_poly_agg_suite
 from vld.suites.kovasmith_scalar import replay_kovasmith_scalar_failure_bundle, run_kovasmith_scalar_suite
 from vld.target_matrix import load_and_audit_target_matrix
 from vld.typed_case import TypedCase
@@ -200,6 +201,7 @@ def cmd_run_or_fuzz(args: argparse.Namespace, *, mode: str) -> int:
         "ecosystem_tck": run_ecosystem_tck_suite,
         "kovasmith_scalar": run_kovasmith_scalar_suite,
         "kovasmith_negative": run_kovasmith_negative_suite,
+        "kovasmith_poly_agg": run_kovasmith_poly_agg_suite,
     }
     runner = suite_runners.get(args.suite)
     if runner is None:
@@ -732,6 +734,7 @@ def cmd_replay(args: argparse.Namespace) -> int:
         "ecosystem_tck": replay_ecosystem_tck_failure_bundle,
         "kovasmith_scalar": replay_kovasmith_scalar_failure_bundle,
         "kovasmith_negative": replay_kovasmith_negative_failure_bundle,
+        "kovasmith_poly_agg": replay_kovasmith_poly_agg_failure_bundle,
     }
     replay_fn = replayers.get(bundle.suite)
     if replay_fn is None:

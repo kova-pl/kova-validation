@@ -147,3 +147,9 @@ jobs:
           python3 -m vld run --suite kovasmith_negative --receipt-out /tmp/kovasmith-neg-receipt.json
           python3 -m vld verify-receipt --receipt /tmp/kovasmith-neg-receipt.json
           python3 -m vld fuzz --suite kovasmith_negative --seed 42 --budget 12
+
+      - name: Run KovaSmith Generics, Trait Dispatch, Match & Aggregate Layout Suite (VLD-C05)
+        run: |
+          python3 -m vld run --suite kovasmith_poly_agg --receipt-out /tmp/kovasmith-poly-receipt.json
+          python3 -m vld verify-receipt --receipt /tmp/kovasmith-poly-receipt.json
+          python3 -m vld fuzz --suite kovasmith_poly_agg --seed 42 --budget 6
