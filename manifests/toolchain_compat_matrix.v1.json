@@ -1,8 +1,10 @@
 {
   "schema_version": "kova.vld.toolchain_compat_matrix.v1",
   "governance_issue": "KOV-1115",
+  "v046_extension_issue": "KOV-1402",
   "historical_baseline_tag": "v0.4.3",
   "target_series": "0.4.5",
+  "next_series": "0.4.6",
   "backward_compatible_contracts": [
     {
       "contract_id": "compat.legacy_keel_extension",
@@ -71,6 +73,66 @@
       "legacy_snippet": "package main\n@pure @no_alloc\nfn id_val(x: i64) -> i64 { return x }\n",
       "migrated_form": "Each @annotation and declaration placed on its own line",
       "rationale": "Canonical line-oriented declaration annotation grammar"
+    }
+  ],
+  "v046_intentional_migrations": [
+    {
+      "migration_id": "mig.v045_retired_value_annotation_e0700",
+      "min_compiler_version": "0.4.5",
+      "expected_diagnostic_code": "E0700",
+      "legacy_snippet": "@value\nstruct OldVal { x: i64 }\n",
+      "migrated_form": "struct OldVal { x: i64 } (structs and enums are pure values by default)",
+      "rationale": "Retired @value annotation after pure-value-by-default cutover"
+    },
+    {
+      "migration_id": "mig.v045_retired_may_suspend_annotation_e0725",
+      "min_compiler_version": "0.4.5",
+      "expected_diagnostic_code": "E0725",
+      "legacy_snippet": "@may_suspend\nfn old_fn() -> i64 { return 1 }\n",
+      "migrated_form": "fn old_fn() -> i64 (suspendable by default; use @no_suspend to forbid suspension)",
+      "rationale": "Retired @may_suspend annotation in favor of @no_suspend opt-in restriction"
+    },
+    {
+      "migration_id": "mig.v046_retired_dynamic_context_key_e0733",
+      "min_compiler_version": "0.4.6",
+      "expected_diagnostic_code": "E0733",
+      "legacy_snippet": "fn main() -> i64 {\n    let k = Key[i64]{}\n    return context.get(k)\n}\n",
+      "migrated_form": "std.task.Local[T] for read-only inherited metadata or explicit capability argument",
+      "rationale": "Commits 9df684ef & 4ab1fd3e retired dynamic business context Key[T], context.get, and .bmeta keys[]"
+    },
+    {
+      "migration_id": "mig.v046_bc03_public_io_polarity_e0238",
+      "min_compiler_version": "0.4.6",
+      "expected_diagnostic_code": "E0238",
+      "legacy_snippet": "package app\npub fn publish() {\n    println(\"side effect\")\n}\n",
+      "migrated_form": "@io\npub fn publish() { println(\"side effect\") }",
+      "rationale": "KOV-107 BC-03 requires explicit @io on public functions performing external I/O"
+    }
+  ],
+  "v046_toolchain_contracts": [
+    {
+      "contract_id": "compat046.bmeta_empty_retired_keys_schema",
+      "min_compiler_version": "0.4.5",
+      "description": "kova check --emit-bmeta emits summary.keys == [] on current syntax",
+      "classification_on_break": "PublicInterfaceRegression"
+    },
+    {
+      "contract_id": "compat046.native_duplicate_export_ownership_rejection",
+      "min_compiler_version": "0.4.5",
+      "description": "Duplicate @export C symbols or conflicting native/singletons domains across packages are rejected before/at link",
+      "classification_on_break": "SemanticRegression"
+    },
+    {
+      "contract_id": "compat046.wasm_layered_cli_surface",
+      "min_compiler_version": "0.4.5",
+      "description": "kova CLI exposes --wasm-chunks=single|layered and wasm pack-base subcommand contract",
+      "classification_on_break": "PublicInterfaceRegression"
+    },
+    {
+      "contract_id": "compat046.formal_verify_nonvacuous_solver_proof",
+      "min_compiler_version": "0.4.6",
+      "description": "kova verify rejects zero-proved-denominator (@trusted-only) runs (all_passed=false) and separates solver_proof_parsed from kernel_checked",
+      "classification_on_break": "SemanticRegression"
     }
   ]
 }

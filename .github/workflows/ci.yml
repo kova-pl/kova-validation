@@ -186,3 +186,11 @@ jobs:
 
       - name: Evaluate VLD-C11 KovaSmith Distribution, EMI, Oracle Independence & 8-Suite Mutation Score
         run: python3 -m vld evaluate-kovasmith --seed 42 --sample-size 36 --use-node
+
+      - name: Run KovaSmith v0.4.6 Incremental Suites (VLD-C12..VLD-C18)
+        run: |
+          for s in kovasmith_v046_effects kovasmith_v046_coro kovasmith_v046_build_cas kovasmith_v046_math kovasmith_v046_bmeta kovasmith_v046_compat kovasmith_v046_task_err; do
+            python3 -m vld run --suite "$s" --receipt-out "/tmp/${s}-receipt.json"
+            python3 -m vld verify-receipt --receipt "/tmp/${s}-receipt.json"
+            python3 -m vld fuzz --suite "$s" --seed 42 --budget 1
+          done
