@@ -2,6 +2,8 @@ name: Governance Gate
 
 on:
   pull_request:
+  push:
+    branches: [main]
   merge_group:
 
 permissions:
@@ -9,4 +11,4 @@ permissions:
 
 jobs:
   governance-gate:
-    uses: kova-pl/.github/.github/workflows/governance-gate.yml@ba1199a1bf9903cc2eb968c9cae241de64299446 # main
+    uses: kova-pl/.github/.github/workflows/governance-gate.yml@8ad3fae2ab9018491ec730c426a4e0063c898704 # main
