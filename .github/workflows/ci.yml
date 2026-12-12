@@ -39,7 +39,7 @@ jobs:
 
       - name: Setup Kova (nightly)
         id: kova
-        uses: kova-pl/setup-kova@main
+        uses: kova-pl/setup-kova@2bf334b35569735509fa4dd5aec65193d5d4ee77 # v0.4.5
         with:
           channel: nightly
 
@@ -334,7 +334,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
-      - uses: kova-pl/setup-kova@main
+      - uses: kova-pl/setup-kova@2bf334b35569735509fa4dd5aec65193d5d4ee77 # v0.4.5
         with:
           channel: nightly
       - name: Fuzz 500 generated programs
